@@ -1,0 +1,23 @@
+{
+  "name": "mumbai-local-simulator",
+  "private": true,
+  "version": "0.5.0",
+  "description": "Mumbai Local: 2D Side-View Train Simulator (Stage 1: Drive) — Unofficial fan project",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check:data": "node --experimental-strip-types tools/check-data.ts"
+  },
+  "dependencies": {
+    "pixi.js": "^8.9.2"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.1.3"
+  }
+}

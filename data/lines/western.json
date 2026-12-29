@@ -1,0 +1,19 @@
+{
+  "id": "WR",
+  "name": {
+    "en": "Western Line",
+    "hi": "वेस्टर्न लाइन",
+    "mr": "पश्चिम मार्ग"
+  },
+  "gauge_mm": 1676,
+  "electrification": "25kV AC",
+  "stage1_stations": [
+    "WR_CCG",
+    "WR_MEL",
+    "WR_CYR",
+    "WR_GTR",
+    "WR_MMCT"
+  ],
+  "verify": true,
+  "notes": "Stage 1 covers Churchgate to Mumbai Central. Distances, platform numbers/lengths, gradients and signal offsets marked verify:true use clearly labelled gameplay placeholders."
+}

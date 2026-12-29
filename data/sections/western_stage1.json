@@ -1,0 +1,70 @@
+{
+  "line_id": "WR",
+  "section_id": "WR_CCG_MMCT_SLOW",
+  "world_length_m": 5550,
+  "buffer_stop_down_m": 0,
+  "default_speed_limit_kmh": 100,
+  "verify": true,
+  "notes": "Placeholder speed limits, gradients, curves, and signal positions for Stage 1 automatic block signalling.",
+  "speed_limits": [
+    { "from_m": 0, "to_m": 265, "limit_kmh": 30, "verify": true },
+    { "from_m": 265, "to_m": 480, "limit_kmh": 60, "verify": true },
+    { "from_m": 480, "to_m": 1100, "limit_kmh": 80, "verify": true },
+    { "from_m": 1100, "to_m": 1350, "limit_kmh": 70, "verify": true },
+    { "from_m": 1350, "to_m": 2240, "limit_kmh": 85, "verify": true },
+    { "from_m": 2240, "to_m": 2480, "limit_kmh": 70, "verify": true },
+    { "from_m": 2480, "to_m": 3320, "limit_kmh": 85, "verify": true },
+    { "from_m": 3320, "to_m": 3560, "limit_kmh": 65, "verify": true },
+    { "from_m": 3560, "to_m": 4450, "limit_kmh": 80, "verify": true },
+    { "from_m": 4450, "to_m": 5550, "limit_kmh": 60, "verify": true }
+  ],
+  "gradients": [
+    { "from_m": 0, "to_m": 1200, "grade_pct": 0.0, "verify": true },
+    { "from_m": 1200, "to_m": 1850, "grade_pct": 0.45, "verify": true },
+    { "from_m": 1850, "to_m": 2360, "grade_pct": -0.35, "verify": true },
+    { "from_m": 2360, "to_m": 3100, "grade_pct": 0.25, "verify": true },
+    { "from_m": 3100, "to_m": 3950, "grade_pct": -0.4, "verify": true },
+    { "from_m": 3950, "to_m": 4620, "grade_pct": 0.3, "verify": true },
+    { "from_m": 4620, "to_m": 5550, "grade_pct": 0.0, "verify": true }
+  ],
+  "curves": [
+    { "from_m": 760, "to_m": 980, "resistance_n_per_t": 8.0, "verify": true },
+    { "from_m": 2740, "to_m": 3000, "resistance_n_per_t": 10.0, "verify": true },
+    { "from_m": 4050, "to_m": 4280, "resistance_n_per_t": 9.0, "verify": true }
+  ],
+  "scenery_zones": [
+    { "from_m": 0, "to_m": 620, "zone": "churchgate_heritage" },
+    { "from_m": 620, "to_m": 1720, "zone": "marine_drive" },
+    { "from_m": 1720, "to_m": 2860, "zone": "girgaon_art_deco" },
+    { "from_m": 2860, "to_m": 3980, "zone": "south_mumbai_chawl" },
+    { "from_m": 3980, "to_m": 5550, "zone": "mumbai_central_hub" }
+  ],
+  "overbridges": [
+    { "pos_m": 690, "width_m": 18, "style": "road_bridge", "verify": true },
+    { "pos_m": 1780, "width_m": 16, "style": "road_bridge", "verify": true },
+    { "pos_m": 2920, "width_m": 22, "style": "road_bridge", "verify": true },
+    { "pos_m": 4010, "width_m": 20, "style": "road_bridge", "verify": true }
+  ],
+  "signals": [
+    { "id": "S-01", "pos_m": 275, "direction": "down", "kind": "starter", "verify": true },
+    { "id": "S-02", "pos_m": 780, "direction": "down", "kind": "auto", "verify": true },
+    { "id": "S-03", "pos_m": 1375, "direction": "down", "kind": "starter", "verify": true },
+    { "id": "S-04", "pos_m": 1860, "direction": "down", "kind": "auto", "verify": true },
+    { "id": "S-05", "pos_m": 2515, "direction": "down", "kind": "starter", "verify": true },
+    { "id": "S-06", "pos_m": 3020, "direction": "down", "kind": "auto", "verify": true },
+    { "id": "S-07", "pos_m": 3595, "direction": "down", "kind": "starter", "verify": true },
+    { "id": "S-08", "pos_m": 4120, "direction": "down", "kind": "auto", "verify": true },
+    { "id": "S-09", "pos_m": 4780, "direction": "down", "kind": "starter", "verify": true },
+    { "id": "S-10", "pos_m": 5260, "direction": "down", "kind": "auto", "verify": true }
+  ],
+  "signals_up": [
+    { "id": "U-01", "pos_m": 4460, "direction": "up", "kind": "starter", "verify": true },
+    { "id": "U-02", "pos_m": 3980, "direction": "up", "kind": "auto", "verify": true },
+    { "id": "U-03", "pos_m": 3290, "direction": "up", "kind": "starter", "verify": true },
+    { "id": "U-04", "pos_m": 2820, "direction": "up", "kind": "auto", "verify": true },
+    { "id": "U-05", "pos_m": 2210, "direction": "up", "kind": "starter", "verify": true },
+    { "id": "U-06", "pos_m": 1700, "direction": "up", "kind": "auto", "verify": true },
+    { "id": "U-07", "pos_m": 1070, "direction": "up", "kind": "starter", "verify": true },
+    { "id": "U-08", "pos_m": 620, "direction": "up", "kind": "auto", "verify": true }
+  ]
+}

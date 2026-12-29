@@ -1,0 +1,162 @@
+{
+  "line_id": "WR",
+  "stage": 1,
+  "disclaimer": "Unverified real-world measurements remain null with verify:true. gameplay_* fields are calibrated placeholders for Stage 1 simulation.",
+  "stations": [
+    {
+      "id": "WR_CCG",
+      "code": "CCG",
+      "display_name": {
+        "en": "Churchgate",
+        "hi": "चर्चगेट",
+        "mr": "चर्चगेट"
+      },
+      "km": null,
+      "gameplay_center_m": 135,
+      "hero_art": "churchgate",
+      "is_terminus": true,
+      "platforms": [
+        {
+          "number": null,
+          "tracks": "down_slow",
+          "side": "both",
+          "length_m": null,
+          "gameplay_length_m": 268,
+          "roof_coverage": 0.95
+        }
+      ],
+      "footbridges": [
+        { "offset_m": null, "gameplay_offset_m": 75, "escalator": false },
+        { "offset_m": null, "gameplay_offset_m": -65, "escalator": false }
+      ],
+      "interchange": [],
+      "scenery_zone": "churchgate_heritage",
+      "base_crowd": 88,
+      "verify": true
+    },
+    {
+      "id": "WR_MEL",
+      "code": "MEL",
+      "display_name": {
+        "en": "Marine Lines",
+        "hi": "मरीन लाइन्स",
+        "mr": "मरीन लाईन्स"
+      },
+      "km": null,
+      "gameplay_center_m": 1220,
+      "hero_art": null,
+      "is_terminus": false,
+      "platforms": [
+        {
+          "number": null,
+          "tracks": "down_slow",
+          "side": "far",
+          "length_m": null,
+          "gameplay_length_m": 268,
+          "roof_coverage": 0.72
+        }
+      ],
+      "footbridges": [
+        { "offset_m": null, "gameplay_offset_m": 25, "escalator": false },
+        { "offset_m": null, "gameplay_offset_m": -55, "escalator": false }
+      ],
+      "interchange": [],
+      "scenery_zone": "marine_drive",
+      "base_crowd": 72,
+      "verify": true
+    },
+    {
+      "id": "WR_CYR",
+      "code": "CYR",
+      "display_name": {
+        "en": "Charni Road",
+        "hi": "चर्नी रोड",
+        "mr": "चर्नी रोड"
+      },
+      "km": null,
+      "gameplay_center_m": 2360,
+      "hero_art": null,
+      "is_terminus": false,
+      "platforms": [
+        {
+          "number": null,
+          "tracks": "down_slow",
+          "side": "both",
+          "length_m": null,
+          "gameplay_length_m": 268,
+          "roof_coverage": 0.68
+        }
+      ],
+      "footbridges": [
+        { "offset_m": null, "gameplay_offset_m": -30, "escalator": false },
+        { "offset_m": null, "gameplay_offset_m": 58, "escalator": false }
+      ],
+      "interchange": [],
+      "scenery_zone": "girgaon_art_deco",
+      "base_crowd": 78,
+      "verify": true
+    },
+    {
+      "id": "WR_GTR",
+      "code": "GTR",
+      "display_name": {
+        "en": "Grant Road",
+        "hi": "ग्रांट रोड",
+        "mr": "ग्रँट रोड"
+      },
+      "km": null,
+      "gameplay_center_m": 3440,
+      "hero_art": null,
+      "is_terminus": false,
+      "platforms": [
+        {
+          "number": null,
+          "tracks": "down_slow",
+          "side": "far",
+          "length_m": null,
+          "gameplay_length_m": 268,
+          "roof_coverage": 0.74
+        }
+      ],
+      "footbridges": [
+        { "offset_m": null, "gameplay_offset_m": 0, "escalator": false },
+        { "offset_m": null, "gameplay_offset_m": -75, "escalator": false }
+      ],
+      "interchange": [],
+      "scenery_zone": "south_mumbai_chawl",
+      "base_crowd": 84,
+      "verify": true
+    },
+    {
+      "id": "WR_MMCT",
+      "code": "MMCT",
+      "display_name": {
+        "en": "Mumbai Central",
+        "hi": "मुंबई सेंट्रल",
+        "mr": "मुंबई सेंट्रल"
+      },
+      "km": null,
+      "gameplay_center_m": 4620,
+      "hero_art": "mumbai_central",
+      "is_terminus": false,
+      "platforms": [
+        {
+          "number": null,
+          "tracks": "down_slow",
+          "side": "both",
+          "length_m": null,
+          "gameplay_length_m": 284,
+          "roof_coverage": 0.88
+        }
+      ],
+      "footbridges": [
+        { "offset_m": null, "gameplay_offset_m": -40, "escalator": true },
+        { "offset_m": null, "gameplay_offset_m": 55, "escalator": false }
+      ],
+      "interchange": [],
+      "scenery_zone": "mumbai_central_hub",
+      "base_crowd": 106,
+      "verify": true
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "services": [
+    {
+      "id": "WR_S_DOWN_01",
+      "code": "VR",
+      "display_name": "Churchgate – Mumbai Central Slow",
+      "direction": "down",
+      "service_type": "slow",
+      "rake_id": "WR_EMU_12_BOMBARDIER",
+      "destination_label": "VR  S",
+      "verify": true,
+      "stops": [
+        { "station_id": "WR_CCG", "target_arr_s": 0, "target_dep_s": 12, "min_dwell_s": 8 },
+        { "station_id": "WR_MEL", "target_arr_s": 96, "target_dep_s": 116, "min_dwell_s": 12 },
+        { "station_id": "WR_CYR", "target_arr_s": 202, "target_dep_s": 222, "min_dwell_s": 12 },
+        { "station_id": "WR_GTR", "target_arr_s": 304, "target_dep_s": 324, "min_dwell_s": 12 },
+        { "station_id": "WR_MMCT", "target_arr_s": 416, "target_dep_s": 436, "min_dwell_s": 12 }
+      ],
+      "ai_train_ahead": {
+        "enabled": true,
+        "initial_front_m": 1520,
+        "cruise_speed_kmh": 54,
+        "stops": [
+          { "station_id": "WR_CYR", "dwell_s": 18 },
+          { "station_id": "WR_GTR", "dwell_s": 22 },
+          { "station_id": "WR_MMCT", "dwell_s": 24 }
+        ]
+      }
+    },
+    {
+      "id": "WR_S_UP_01",
+      "code": "CCG",
+      "display_name": "Mumbai Central – Churchgate Slow",
+      "direction": "up",
+      "service_type": "slow",
+      "rake_id": "WR_EMU_12_BOMBARDIER",
+      "destination_label": "CCG  S",
+      "verify": true,
+      "stops": [
+        { "station_id": "WR_MMCT", "target_arr_s": 0, "target_dep_s": 12, "min_dwell_s": 8 },
+        { "station_id": "WR_GTR", "target_arr_s": 102, "target_dep_s": 122, "min_dwell_s": 12 },
+        { "station_id": "WR_CYR", "target_arr_s": 206, "target_dep_s": 226, "min_dwell_s": 12 },
+        { "station_id": "WR_MEL", "target_arr_s": 312, "target_dep_s": 332, "min_dwell_s": 12 },
+        { "station_id": "WR_CCG", "target_arr_s": 420, "target_dep_s": 440, "min_dwell_s": 12 }
+      ],
+      "ai_train_ahead": {
+        "enabled": true,
+        "initial_front_m": 3180,
+        "cruise_speed_kmh": 54,
+        "stops": [
+          { "station_id": "WR_CYR", "dwell_s": 18 },
+          { "station_id": "WR_MEL", "dwell_s": 20 },
+          { "station_id": "WR_CCG", "dwell_s": 30 }
+        ]
+      }
+    }
+  ]
+}
