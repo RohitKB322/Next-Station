@@ -80,7 +80,8 @@ export function stepAiTrain(
   direction: Direction,
   rake: RakeData,
   section: SectionData,
-  stationMap?: Map<string, StationData>
+  stationMap?: Map<string, StationData>,
+  trainAheadRearPosM?: number | null
 ): void {
   if (!ai.active) return;
 
@@ -117,6 +118,19 @@ export function stepAiTrain(
   }
 
   let targetSpeedMps = cruiseMps;
+
+  // Respect safe headway behind any AI train ahead so AI locals never collide with each other
+  if (trainAheadRearPosM !== null && trainAheadRearPosM !== undefined) {
+    const gapToAhead = (trainAheadRearPosM - ai.frontPosM) * dirSign;
+    if (gapToAhead < 420) {
+      if (gapToAhead < 95) {
+        targetSpeedMps = 0;
+      } else {
+        targetSpeedMps = Math.min(targetSpeedMps, Math.sqrt(Math.max(0, 2 * 0.65 * (gapToAhead - 95))));
+      }
+    }
+  }
+
   const nextStop = config.stops[ai.nextStopIdx];
   if (nextStop) {
     const station = stationMap?.get(nextStop.station_id) ?? STATION_MAP.get(nextStop.station_id);
@@ -176,20 +190,23 @@ function trainOccupiesBlock(
 }
 
 /**
- * Four-aspect automatic block signalling update (spec §6.3):
- * - Red: block immediately ahead is occupied
- * - Single yellow: next block is clear, block after (2nd) is occupied
- * - Double yellow: next two clear, 3rd block occupied
- * - Green: 3+ blocks ahead clear
+ * Four-aspect automatic block signalling update (spec §6.3) across ALL active AI trains:
+ * takes the most restrictive aspect caused by any occupying train ahead.
  */
-export function updateSignalAspects(
+export function updateSignalAspectsMulti(
   signals: SignalState[],
-  ai: AiTrainState,
+  aiTrains: AiTrainState[],
   direction: Direction,
   section: SectionData
 ): void {
   const dirSign = direction === 'down' ? 1 : -1;
   const farBoundary = direction === 'down' ? section.world_length_m + 600 : -600;
+  const severityRank: Record<SignalAspect, number> = {
+    green: 0,
+    double_yellow: 1,
+    single_yellow: 2,
+    red: 3,
+  };
 
   for (let i = 0; i < signals.length; i += 1) {
     const blockStarts: number[] = [];
@@ -203,8 +220,10 @@ export function updateSignalAspects(
       blockEnds.push(end);
     }
 
-    let aspect: SignalAspect = 'green';
-    if (ai.active) {
+    let worst: SignalAspect = 'green';
+    for (const ai of aiTrains) {
+      if (!ai.active) continue;
+      let aspect: SignalAspect = 'green';
       const occ0 = blockStarts[0] !== undefined && trainOccupiesBlock(ai.rearPosM, ai.frontPosM, blockStarts[0], blockEnds[0]);
       const occ1 = blockStarts[1] !== undefined && trainOccupiesBlock(ai.rearPosM, ai.frontPosM, blockStarts[1], blockEnds[1]);
       const occ2 = blockStarts[2] !== undefined && trainOccupiesBlock(ai.rearPosM, ai.frontPosM, blockStarts[2], blockEnds[2]);
@@ -212,20 +231,29 @@ export function updateSignalAspects(
       if (occ0) aspect = 'red';
       else if (occ1) aspect = 'single_yellow';
       else if (occ2) aspect = 'double_yellow';
-      else aspect = 'green';
-    }
 
-    // Small overlap protection just past each signal for clarity
-    if (ai.active) {
       const sigPos = signals[i].def.pos_m;
       const rearDistAhead = (ai.rearPosM - sigPos) * dirSign;
       if (rearDistAhead >= -15 && rearDistAhead < 28) {
         aspect = 'red';
       }
+
+      if (severityRank[aspect] > severityRank[worst]) {
+        worst = aspect;
+      }
     }
 
-    signals[i].aspect = aspect;
+    signals[i].aspect = worst;
   }
+}
+
+export function updateSignalAspects(
+  signals: SignalState[],
+  ai: AiTrainState,
+  direction: Direction,
+  section: SectionData
+): void {
+  updateSignalAspectsMulti(signals, [ai], direction, section);
 }
 
 /**

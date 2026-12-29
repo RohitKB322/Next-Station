@@ -85,17 +85,43 @@ describe('Rear-end train collision physics', () => {
     expect(sim.spadSignals).toContain('S-01');
     expect(sim.phase).toBe('running');
 
-    // Step until rear-end collision triggers and slow-mo settles
-    for (let i = 0; i < 60 * 6; i += 1) {
+    // Step until rear-end collision triggers and 4.2s watch window opens popup
+    for (let i = 0; i < 60 * 8; i += 1) {
       sim.step(FIXED_DT);
       if (sim.phase === 'ended') break;
     }
 
+    expect(sim.aiTrains.length).toBeGreaterThanOrEqual(2);
     expect(sim.activeCollision).not.toBeNull();
     expect(sim.activeCollision!.afterSpadSignalId).toBe('S-01');
     expect(sim.aiTrain.impactHoldS).toBeGreaterThan(0);
     expect(sim.phase).toBe('ended');
     expect(sim.endReason).toBe('collision');
     expect(sim.report?.collision?.energyMj).toBeGreaterThan(0.5);
+
+    // Player can hide & reopen the Inquiry Report modal to inspect the scene
+    sim.setReportHidden(true);
+    expect(sim.reportHidden).toBe(true);
+    sim.setReportHidden(false);
+    expect(sim.reportHidden).toBe(false);
+  });
+
+  it('spawns AI fleet with closest train holding right at the next station', () => {
+    const sim = new GameSimulation({
+      line: 'WR',
+      branch: 'kasara',
+      serviceType: 'slow',
+      direction: 'down',
+      weather: 'clear',
+      timeOfDay: 'morning_peak',
+      aiTrainEnabled: true,
+      soundEnabled: false,
+      showDebug: false,
+    });
+    sim.startRun();
+    expect(sim.aiTrains.length).toBe(3);
+    expect(sim.aiTrains[0].stoppedAtStationId).toBe(sim.route.stations[1].id);
+    // Signals behind occupied next station show restrictive aspect immediately
+    expect(sim.signals[0].aspect === 'single_yellow' || sim.signals[0].aspect === 'red' || sim.signals[0].aspect === 'double_yellow').toBe(true);
   });
 });

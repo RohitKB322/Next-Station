@@ -121,7 +121,6 @@ function bakeCoachShell(
   const roofTop = 10;
   const bodyTop = 27;
   const bodyBottom = 152;
-  const skirtBottom = 165;
   const waistY = 107;
 
   // 1. Curved weathered white-grey steel roof + subtle soot/rain gutter line
@@ -235,39 +234,68 @@ function bakeCoachShell(
   const hdrTxt = coachClass === 'FIRST' ? 'प्रथम श्रेणी' : coachClass === 'LADIES' ? 'महिला' : coachClass === 'LUGGAGE' ? 'सामान' : 'द्वितीय श्रेणी';
   ctx.fillText(hdrTxt, W * 0.5 - 160, bodyTop + 17);
 
-  // 3. Lower skirt grime, underframe equipment boxes & cylindrical air brake tanks
+  // 3. Heavy solid underframe chassis sill, bolster brackets & machinery between footboard and wheels!
   const grime = ctx.createLinearGradient(0, bodyBottom - 20, 0, bodyBottom);
   grime.addColorStop(0, 'rgba(55,44,38,0)');
-  grime.addColorStop(1, 'rgba(48,38,32,0.28)');
+  grime.addColorStop(1, 'rgba(48,38,32,0.32)');
   ctx.fillStyle = grime;
   ctx.fillRect(4, bodyBottom - 20, W - 8, 20);
 
-  ctx.fillStyle = '#25282e';
-  ctx.fillRect(10, bodyBottom, W - 20, skirtBottom - bodyBottom);
-  // Realistic ribbed traction/battery boxes + cylindrical brake reservoirs
+  // Continuous dark-steel longitudinal underframe sill beam & footboard drop
+  ctx.fillStyle = '#202329';
+  ctx.fillRect(6, bodyBottom, W - 12, 16);
+  ctx.fillStyle = '#383d47';
+  ctx.fillRect(6, bodyBottom + 2, W - 12, 3);
+  // Pneumatic & high-voltage conduit pipe runs running cleanly under footboard
+  ctx.fillStyle = '#484f5c';
+  ctx.fillRect(16, bodyBottom + 10, W - 32, 3);
+  ctx.fillStyle = '#181a1f';
+  ctx.fillRect(16, bodyBottom + 14, W - 32, 4);
+
+  // Solid center bolster brackets & air-spring risers connecting chassis DIRECTLY to bogies!
+  for (const bogieCx of [Math.round(W * 0.16), Math.round(W * 0.84)]) {
+    ctx.fillStyle = '#1b1e24';
+    ctx.fillRect(bogieCx - 58, bodyBottom + 12, 116, 22);
+    ctx.fillStyle = '#313640';
+    ctx.fillRect(bogieCx - 48, bodyBottom + 14, 96, 6);
+    // Vertical bolster ribs & yaw damper brackets
+    ctx.fillStyle = '#464d59';
+    ctx.fillRect(bogieCx - 38, bodyBottom + 12, 6, 20);
+    ctx.fillRect(bogieCx + 32, bodyBottom + 12, 6, 20);
+  }
+
+  // Heavy traction converter, compressor, battery banks & ribbed cooling fins filling mid bay
   const boxSpecs: [number, number, number][] = [
-    [225, 74, 23],
-    [322, 84, 22],
-    [438, 128, 27],
-    [594, 114, 24],
-    [728, 72, 22],
+    [258, 76, 28],
+    [346, 86, 26],
+    [442, 134, 30],
+    [588, 118, 28],
+    [716, 56, 24],
   ];
   for (const [bx, bw, bh] of boxSpecs) {
-    ctx.fillStyle = '#22252b';
-    ctx.fillRect(bx, bodyBottom, bw, bh);
-    ctx.fillStyle = '#3c414b';
-    ctx.fillRect(bx + 3, bodyBottom + 3, bw - 6, 4);
-    ctx.fillStyle = '#181a1f';
-    ctx.fillRect(bx + 5, bodyBottom + bh - 5, bw - 10, 3);
+    ctx.fillStyle = '#1e2127';
+    ctx.fillRect(bx, bodyBottom + 6, bw, bh);
+    ctx.fillStyle = '#393f49';
+    ctx.fillRect(bx + 3, bodyBottom + 9, bw - 6, 4);
+    // Cooling louver ribs
+    ctx.fillStyle = '#2d323b';
+    for (let rx = bx + 8; rx < bx + bw - 8; rx += 10) {
+      ctx.fillRect(rx, bodyBottom + 16, 5, bh - 12);
+    }
+    ctx.fillStyle = '#14161a';
+    ctx.fillRect(bx + 4, bodyBottom + bh + 2, bw - 8, 3);
   }
-  // Cylindrical air brake reservoir drums
-  for (const tx of [404, 706]) {
-    ctx.fillStyle = '#484d57';
+  // Cylindrical air brake reservoir drums + vertical hanging straps
+  for (const tx of [394, 650]) {
+    ctx.fillStyle = '#4e5460';
     ctx.beginPath();
-    ctx.roundRect(tx, bodyBottom + 4, 28, 16, 7);
+    ctx.roundRect(tx, bodyBottom + 12, 36, 18, 8);
     ctx.fill();
-    ctx.fillStyle = '#6c727e';
-    ctx.fillRect(tx + 4, bodyBottom + 6, 20, 3);
+    ctx.fillStyle = '#737a87';
+    ctx.fillRect(tx + 5, bodyBottom + 14, 26, 3);
+    ctx.fillStyle = '#1d2026';
+    ctx.fillRect(tx + 7, bodyBottom + 10, 4, 22);
+    ctx.fillRect(tx + 25, bodyBottom + 10, 4, 22);
   }
 
   // 4. Three WIDE OPEN DOORWAYS (72 x 96 px = 1.5m x 2.0m exact spec!)
@@ -540,35 +568,68 @@ function bakeCoachShell(
 }
 
 function bakeBogieTexture(): Texture {
-  const W = 136;
-  const H = 48;
+  // Beefy solid heavy EMU bogie spanning cleanly from underframe bolster right onto wheel axles
+  const W = 164;
+  const H = 62;
   const [canvas, ctx] = makeCanvas(W, H);
 
-  ctx.fillStyle = '#252930';
-  ctx.fillRect(8, 10, W - 16, 14);
-  ctx.fillStyle = '#383e48';
-  ctx.fillRect(14, 6, W - 28, 7);
+  // Top black rubber secondary air-spring bellows & steel bolster plate (connects into chassis!)
+  ctx.fillStyle = '#181b20';
+  ctx.fillRect(28, 0, W - 56, 12);
+  ctx.fillStyle = '#2a2e36';
+  ctx.fillRect(42, 2, 24, 14);
+  ctx.fillRect(W - 66, 2, 24, 14);
+  ctx.fillStyle = '#4b525e';
+  ctx.fillRect(40, 8, 28, 3);
+  ctx.fillRect(W - 68, 8, 28, 3);
 
-  // Primary & secondary coil springs
-  ctx.fillStyle = '#4e5562';
-  for (const sx of [22, 60, 106]) {
-    for (let sy = 16; sy < 34; sy += 5) {
-      ctx.fillRect(sx, sy, 10, 3);
+  // Main heavy cast-steel H-frame side girder
+  ctx.fillStyle = '#272b33';
+  ctx.beginPath();
+  ctx.roundRect(6, 12, W - 12, 24, 4);
+  ctx.fill();
+  ctx.fillStyle = '#424956';
+  ctx.fillRect(10, 14, W - 20, 5);
+  ctx.fillStyle = '#191c22';
+  ctx.fillRect(12, 28, W - 24, 6);
+
+  // Vertical hydraulic yaw damper & brake beam struts
+  ctx.fillStyle = '#5a6270';
+  ctx.fillRect(W * 0.5 - 22, 10, 44, 18);
+  ctx.fillStyle = '#20232a';
+  ctx.fillRect(W * 0.5 - 14, 14, 28, 12);
+  ctx.fillStyle = '#737c8c';
+  ctx.fillRect(W * 0.5 - 26, 24, 52, 4);
+
+  // Primary coiled steel suspension springs beside each axle box
+  for (const sx of [16, 48, W - 58, W - 26]) {
+    ctx.fillStyle = '#16191f';
+    ctx.fillRect(sx, 22, 10, 22);
+    ctx.fillStyle = '#5e6673';
+    for (let sy = 24; sy <= 40; sy += 5) {
+      ctx.fillRect(sx, sy, 10, 2.6);
     }
   }
-  // Axle box housings
-  ctx.fillStyle = '#2f343d';
-  ctx.fillRect(16, 20, 20, 18);
-  ctx.fillRect(W - 36, 20, 20, 18);
-  ctx.fillStyle = '#5c6472';
-  ctx.fillRect(21, 25, 10, 8);
-  ctx.fillRect(W - 31, 25, 10, 8);
 
-  // Crossbar shadow & brake rigging
-  ctx.fillStyle = '#1b1e24';
-  ctx.fillRect(36, 26, W - 72, 6);
-  ctx.fillStyle = '#4a4e57';
-  ctx.fillRect(46, 14, 44, 6);
+  // Heavy bolted axle-box housings centered over both wheel axles
+  for (const ax of [38, W - 38]) {
+    ctx.fillStyle = '#2f343d';
+    ctx.beginPath();
+    ctx.roundRect(ax - 13, 28, 26, 22, 3);
+    ctx.fill();
+    ctx.fillStyle = '#5a6372';
+    ctx.fillRect(ax - 7, 33, 14, 10);
+    ctx.fillStyle = '#1c1f25';
+    ctx.fillRect(ax - 3, 36, 6, 4);
+  }
+
+  // Cast-iron brake caliper shoes hugging the wheel rims + low rail life-guard bar
+  ctx.fillStyle = '#3b3733';
+  ctx.fillRect(58, 32, 10, 18);
+  ctx.fillRect(W - 68, 32, 10, 18);
+  ctx.fillStyle = '#202329';
+  ctx.fillRect(2, 36, 8, 22);
+  ctx.fillRect(W - 10, 36, 8, 22);
 
   return textureFromCanvas(canvas);
 }

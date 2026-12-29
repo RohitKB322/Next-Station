@@ -59,6 +59,7 @@ export class UiController {
   private elStopAlignText: HTMLElement | null = null;
   private elStopAlignMarker: HTMLElement | null = null;
   private elToastArea: HTMLElement | null = null;
+  private elCrashBanner: HTMLElement | null = null;
   private elDebugBox: HTMLElement | null = null;
   private elMuteBtn: HTMLButtonElement | null = null;
   private elDebugBtn: HTMLButtonElement | null = null;
@@ -93,10 +94,13 @@ export class UiController {
       }
     }
 
-    if (sim.phase !== this.lastPhase) {
+    if (sim.phase !== this.lastPhase || (sim.phase === 'ended' && !sim.reportHidden && !this.root.querySelector('.report-card')) || (sim.phase === 'ended' && sim.reportHidden && this.root.querySelector('.report-card'))) {
       this.lastPhase = sim.phase;
       if (sim.phase === 'menu') this.renderMenu();
-      else if (sim.phase === 'ended') this.renderReport(sim);
+      else if (sim.phase === 'ended') {
+        if (sim.reportHidden) this.renderHiddenReportPill(sim);
+        else this.renderReport(sim);
+      }
       else this.renderHud(sim);
     }
 
@@ -318,6 +322,7 @@ export class UiController {
       </div>
 
       <div class="toast-area" id="toast-area"></div>
+      <div class="crash-banner pointer-auto" id="crash-banner" style="display:none;"></div>
       <div class="debug-box" id="debug-box" style="display:none;"></div>
 
       <div class="hud-bottom pointer-auto">
@@ -383,6 +388,7 @@ export class UiController {
     this.elStopAlignText = this.root.querySelector('#stop-align-text');
     this.elStopAlignMarker = this.root.querySelector('#stop-align-marker');
     this.elToastArea = this.root.querySelector('#toast-area');
+    this.elCrashBanner = this.root.querySelector('#crash-banner');
     this.elDebugBox = this.root.querySelector('#debug-box');
     this.elMuteBtn = this.root.querySelector('#btn-mute');
     this.elDebugBtn = this.root.querySelector('#btn-debug');
@@ -525,6 +531,22 @@ export class UiController {
       }
     }
 
+    // Non-blocking slim crash watch banner while player views collision scene before popup opens
+    if (this.elCrashBanner) {
+      const showWatch = sim.pendingCrashReportTimerS >= 0 && !sim.crashBannerDismissed && sim.activeCollision !== null;
+      this.elCrashBanner.style.display = showWatch ? 'flex' : 'none';
+      if (showWatch && sim.activeCollision) {
+        const secs = Math.max(1, Math.ceil(sim.pendingCrashReportTimerS));
+        this.elCrashBanner.innerHTML = `
+          <span><strong>${sim.activeCollision.severity.toUpperCase()} IMPACT</strong> • ${sim.activeCollision.impactSpeedKmh.toFixed(1)} km/h • Report in ${secs}s</span>
+          <button class="banner-btn" id="btn-crash-now">Report</button>
+          <button class="banner-btn" id="btn-crash-hide">Hide Popup</button>
+        `;
+        this.elCrashBanner.querySelector('#btn-crash-now')?.addEventListener('click', () => sim.showPendingReportNow());
+        this.elCrashBanner.querySelector('#btn-crash-hide')?.addEventListener('click', () => sim.dismissCrashBanner());
+      }
+    }
+
     // Optional debug telemetry overlay (F3)
     if (this.elDebugBox) {
       this.elDebugBox.style.display = sim.config.showDebug ? 'block' : 'none';
@@ -642,6 +664,7 @@ export class UiController {
 
           <div class="report-actions">
             <button class="btn-primary" id="btn-report-retry">Drive Again</button>
+            <button class="btn-secondary" id="btn-report-hide">View Scene</button>
             <button class="btn-secondary" id="btn-report-menu">Main Menu</button>
           </div>
         </div>
@@ -649,7 +672,20 @@ export class UiController {
     `;
 
     this.root.querySelector('#btn-report-retry')?.addEventListener('click', () => this.callbacks.onRestart());
+    this.root.querySelector('#btn-report-hide')?.addEventListener('click', () => sim.setReportHidden(true));
     this.root.querySelector('#btn-report-menu')?.addEventListener('click', () => this.callbacks.onMenu());
+  }
+
+  private renderHiddenReportPill(sim: GameSimulation): void {
+    this.clearRefs();
+    this.root.innerHTML = `
+      <div class="hud-top pointer-auto" style="justify-content:flex-end;">
+        <button class="btn-secondary" id="btn-reopen-report">Show Inquiry Report</button>
+        <button class="btn-primary" style="width:auto;padding:8px 16px;font-size:13px;" id="btn-pill-retry">Drive Again</button>
+      </div>
+    `;
+    this.root.querySelector('#btn-reopen-report')?.addEventListener('click', () => sim.setReportHidden(false));
+    this.root.querySelector('#btn-pill-retry')?.addEventListener('click', () => this.callbacks.onRestart());
   }
 
   private clearRefs(): void {
@@ -676,6 +712,7 @@ export class UiController {
     this.elStopAlignText = null;
     this.elStopAlignMarker = null;
     this.elToastArea = null;
+    this.elCrashBanner = null;
     this.elDebugBox = null;
     this.elMuteBtn = null;
     this.elDebugBtn = null;

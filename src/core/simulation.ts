@@ -46,7 +46,7 @@ import {
   detectSpad,
   evaluateAtp,
   stepAiTrain,
-  updateSignalAspects,
+  updateSignalAspectsMulti,
 } from '../signalling/signals';
 
 export interface StopStatusSnapshot {
@@ -86,6 +86,7 @@ export class GameSimulation {
 
   public physics: PhysicsState;
   public signals: SignalState[];
+  public aiTrains: AiTrainState[] = [];
   public aiTrain: AiTrainState;
   public atp: AtpState;
   public coaches: CoachRuntimeState[] = [];
@@ -115,9 +116,12 @@ export class GameSimulation {
   public slowMoTimerS = 0;
   public impactFlash = 0;
   public lastCollisionContactPosM: number | null = null;
+  public pendingCrashReportTimerS = -1;
+  public crashBannerDismissed = false;
+  public reportHidden = false;
   private collisionCooldownS = 0;
-  private pendingCrashReportTimerS = -1;
   private pendingCrashMessage = '';
+  private aiTrainConfigs: import('./types').AiTrainConfig[] = [];
 
   private overspeedTimerS = 0;
   private overspeedCooldownS = 0;
@@ -142,7 +146,8 @@ export class GameSimulation {
     this.service = this.route.service;
     this.physics = this.initPhysics();
     this.signals = createSignalStates(this.section, this.config.direction);
-    this.aiTrain = createAiTrainState(this.service.ai_train_ahead, this.config.direction, this.rake);
+    this.initAiFleet();
+    this.aiTrain = this.aiTrains[0];
     this.atp = evaluateAtp(
       this.physics.frontPosM,
       0,
@@ -153,7 +158,64 @@ export class GameSimulation {
       this.config.weather
     );
     this.initCoaches();
-    updateSignalAspects(this.signals, this.aiTrain, this.config.direction, this.section);
+    updateSignalAspectsMulti(this.signals, this.aiTrains, this.config.direction, this.section);
+  }
+
+  private initAiFleet(): void {
+    const enabled = this.config.aiTrainEnabled;
+    const stops = this.service.stops;
+    const dirSign = this.getDirectionSign();
+
+    if (!enabled || stops.length < 2) {
+      const dummyCfg = { ...this.service.ai_train_ahead, enabled: false };
+      this.aiTrainConfigs = [dummyCfg];
+      this.aiTrains = [createAiTrainState(dummyCfg, this.config.direction, this.rake)];
+      return;
+    }
+
+    // Spawn 3 live local trains ahead for authentic Mumbai peak traffic:
+    // #0 starts RIGHT at the very next station (visible immediately at Red / Yellow!)
+    // #1 starts ~2-3 stations further ahead
+    // #2 starts ~5 stations further ahead
+    const startIndices = [1, Math.min(stops.length - 1, 3), Math.min(stops.length - 1, 5)];
+    const uniqueIdx = Array.from(new Set(startIndices));
+
+    this.aiTrainConfigs = [];
+    this.aiTrains = [];
+
+    for (let k = 0; k < uniqueIdx.length; k += 1) {
+      const stIdx = uniqueIdx[k];
+      const st = this.route.stationMap.get(stops[stIdx].station_id);
+      if (!st) continue;
+      const stopMark = getStopMarkPosM(st, this.rake, this.config.direction);
+      const laterStops = stops.slice(stIdx + 1).map((s) => ({
+        station_id: s.station_id,
+        dwell_s: k === 0 ? 22 : 16,
+      }));
+      const cfg = {
+        enabled: true,
+        initial_front_m: stopMark + dirSign * (k === 0 ? 0 : 120),
+        cruise_speed_kmh: this.config.serviceType === 'fast' ? 66 : 54,
+        stops: laterStops,
+      };
+      const ai = createAiTrainState(cfg, this.config.direction, this.rake);
+      // Have lead train #0 holding at the next station initially so player spots it & can stop or collide!
+      if (k === 0) {
+        ai.frontPosM = stopMark;
+        ai.rearPosM = stopMark - dirSign * getRakeTotalLengthM(this.rake);
+        ai.speedMps = 0;
+        ai.stoppedAtStationId = st.id;
+        ai.dwellTimerS = 26;
+      }
+      this.aiTrainConfigs.push(cfg);
+      this.aiTrains.push(ai);
+    }
+
+    if (this.aiTrains.length === 0) {
+      const dummyCfg = { ...this.service.ai_train_ahead, enabled: false };
+      this.aiTrainConfigs = [dummyCfg];
+      this.aiTrains = [createAiTrainState(dummyCfg, this.config.direction, this.rake)];
+    }
   }
 
   private getInitialCrowdFactor(): number {
@@ -236,6 +298,8 @@ export class GameSimulation {
     this.lastCollisionContactPosM = null;
     this.collisionCooldownS = 0;
     this.pendingCrashReportTimerS = -1;
+    this.crashBannerDismissed = false;
+    this.reportHidden = false;
     this.pendingCrashMessage = '';
     this.report = null;
     this.endReason = null;
@@ -268,10 +332,10 @@ export class GameSimulation {
     this.initCoaches();
     this.physics = this.initPhysics();
 
-    const aiCfg = { ...this.service.ai_train_ahead, enabled: this.config.aiTrainEnabled };
     this.signals = createSignalStates(this.section, this.config.direction);
-    this.aiTrain = createAiTrainState(aiCfg, this.config.direction, this.rake);
-    updateSignalAspects(this.signals, this.aiTrain, this.config.direction, this.section);
+    this.initAiFleet();
+    this.aiTrain = this.aiTrains[0];
+    updateSignalAspectsMulti(this.signals, this.aiTrains, this.config.direction, this.section);
     this.atp = evaluateAtp(
       this.physics.frontPosM,
       0,
@@ -435,6 +499,24 @@ export class GameSimulation {
     });
   }
 
+  public showPendingReportNow(): void {
+    if (this.pendingCrashReportTimerS >= 0) {
+      this.pendingCrashReportTimerS = -1;
+      this.reportHidden = false;
+      this.finishRun('collision', this.pendingCrashMessage);
+    }
+  }
+
+  public dismissCrashBanner(): void {
+    this.crashBannerDismissed = true;
+    // Let player stay on scene cleanly after watching the collision
+    this.pendingCrashReportTimerS = -1;
+  }
+
+  public setReportHidden(hidden: boolean): void {
+    this.reportHidden = hidden;
+  }
+
   public getTimeScale(): number {
     return this.slowMoTimerS > 0 ? 0.3 : 1.0;
   }
@@ -482,10 +564,13 @@ export class GameSimulation {
     }
     this.prevEmergency = this.controls.emergencyBrake;
 
-    // Step AI local train ahead & update all 4-aspect signals
-    const aiCfg = { ...this.service.ai_train_ahead, enabled: this.config.aiTrainEnabled };
-    stepAiTrain(this.aiTrain, simDt, aiCfg, this.config.direction, this.rake, this.section, this.route.stationMap);
-    updateSignalAspects(this.signals, this.aiTrain, this.config.direction, this.section);
+    // Step entire AI local fleet ahead (with headway spacing) & update all 4-aspect signals
+    for (let k = this.aiTrains.length - 1; k >= 0; k -= 1) {
+      const ahead = k < this.aiTrains.length - 1 && this.aiTrains[k + 1].active ? this.aiTrains[k + 1].rearPosM : null;
+      stepAiTrain(this.aiTrains[k], simDt, this.aiTrainConfigs[k] ?? this.service.ai_train_ahead, this.config.direction, this.rake, this.section, this.route.stationMap, ahead);
+    }
+    this.aiTrain = this.aiTrains[0];
+    updateSignalAspectsMulti(this.signals, this.aiTrains, this.config.direction, this.section);
 
     // Evaluate Automatic Train Protection (ATP)
     this.atp = evaluateAtp(
@@ -556,78 +641,80 @@ export class GameSimulation {
       });
     }
 
-    // Light realistic rear-end train-to-train crash physics when front meets AI train rear!
-    if (this.aiTrain.active && this.collisionCooldownS <= 0 && this.pendingCrashReportTimerS < 0) {
+    // Light realistic rear-end train-to-train crash physics against ANY active AI train ahead!
+    if (this.collisionCooldownS <= 0 && this.pendingCrashReportTimerS < 0) {
       const dirSign = this.getDirectionSign();
-      const gapM = (this.aiTrain.rearPosM - this.physics.frontPosM) * dirSign;
-      if (gapM <= 0 && gapM > -28) {
-        const rakeLen = getRakeTotalLengthM(this.rake);
-        const relSpeedMps = this.physics.speedMps - this.aiTrain.speedMps;
-        if (relSpeedMps > 0.15) {
-          const contactPosM = this.aiTrain.rearPosM;
-          const aiMassKg = (540 + 60) * 1000; // loaded 12-car AI local ahead (~600 t)
-          const impact = resolveRearEndImpact({
-            playerMassKg: this.physics.totalMassT * 1000,
-            playerSpeedMps: this.physics.speedMps,
-            aiMassKg,
-            aiSpeedMps: this.aiTrain.speedMps,
-          });
+      for (const targetAi of this.aiTrains) {
+        if (!targetAi.active) continue;
+        const gapM = (targetAi.rearPosM - this.physics.frontPosM) * dirSign;
+        if (gapM <= 0 && gapM > -30) {
+          const rakeLen = getRakeTotalLengthM(this.rake);
+          const relSpeedMps = this.physics.speedMps - targetAi.speedMps;
+          if (relSpeedMps > 0.15) {
+            const contactPosM = targetAi.rearPosM;
+            const aiMassKg = (540 + 60) * 1000;
+            const impact = resolveRearEndImpact({
+              playerMassKg: this.physics.totalMassT * 1000,
+              playerSpeedMps: this.physics.speedMps,
+              aiMassKg,
+              aiSpeedMps: targetAi.speedMps,
+            });
 
-          // Resolve geometric separation cleanly so coaches never overlap
-          this.physics.frontPosM = contactPosM - dirSign * 0.35;
-          this.physics.rearPosM = this.physics.frontPosM - dirSign * rakeLen;
+            this.physics.frontPosM = contactPosM - dirSign * 0.35;
+            this.physics.rearPosM = this.physics.frontPosM - dirSign * rakeLen;
 
-          // Apply momentum-conserved post-impact velocities to both trains
-          this.physics.speedMps = impact.playerPostSpeedMps;
-          this.physics.signedVelocityMps = impact.playerPostSpeedMps * dirSign;
-          this.physics.riderSwayVel += -dirSign * (0.9 + Math.min(2.6, impact.impactSpeedKmh * 0.1));
+            this.physics.speedMps = impact.playerPostSpeedMps;
+            this.physics.signedVelocityMps = impact.playerPostSpeedMps * dirSign;
+            this.physics.riderSwayVel += -dirSign * (0.9 + Math.min(2.6, impact.impactSpeedKmh * 0.1));
 
-          this.aiTrain.speedMps = impact.aiPostSpeedMps;
-          this.aiTrain.stoppedAtStationId = null;
-          this.aiTrain.impactHoldS = 14.0;
-          this.aiTrain.joltVelMps = dirSign * Math.min(4.2, 0.9 + impact.impactSpeedKmh * 0.14);
+            targetAi.speedMps = impact.aiPostSpeedMps;
+            targetAi.stoppedAtStationId = null;
+            targetAi.impactHoldS = 14.0;
+            targetAi.joltVelMps = dirSign * Math.min(4.2, 0.9 + impact.impactSpeedKmh * 0.14);
 
-          // Automatically drop power & trigger emergency brake on player rake
-          this.controls.powerNotch = 0;
-          this.controls.emergencyBrake = true;
-          this.controls.brakeTarget = 1.0;
+            this.controls.powerNotch = 0;
+            this.controls.emergencyBrake = true;
+            this.controls.brakeTarget = 1.0;
 
-          // Visual feedback intensity
-          this.lastCollisionContactPosM = contactPosM;
-          this.cameraShake = Math.min(1.4, 0.45 + impact.impactSpeedKmh * 0.035);
-          this.cabPitchVel = impact.cabPitchRad * 9.5;
-          this.impactFlash = impact.severity === 'minor' ? 0.35 : 0.72;
-          this.collisionCooldownS = 1.4;
+            this.lastCollisionContactPosM = contactPosM;
+            this.cameraShake = Math.min(1.4, 0.48 + impact.impactSpeedKmh * 0.036);
+            this.cabPitchVel = impact.cabPitchRad * 10.5;
+            this.impactFlash = impact.severity === 'minor' ? 0.35 : 0.72;
+            this.collisionCooldownS = 1.5;
 
-          this.activeCollision = {
-            impactSpeedKmh: impact.impactSpeedKmh,
-            energyMj: impact.energyMj,
-            peakForceMn: impact.peakForceMn,
-            bufferCompressionM: impact.bufferCompressionM,
-            severity: impact.severity,
-            damageSummary: impact.damageSummary,
-            contactPosM,
-            aiShoveSpeedKmh: impact.aiPostSpeedMps * 3.6,
-            afterSpadSignalId: this.spadSignals[this.spadSignals.length - 1],
-          };
+            this.activeCollision = {
+              impactSpeedKmh: impact.impactSpeedKmh,
+              energyMj: impact.energyMj,
+              peakForceMn: impact.peakForceMn,
+              bufferCompressionM: impact.bufferCompressionM,
+              severity: impact.severity,
+              damageSummary: impact.damageSummary,
+              contactPosM,
+              aiShoveSpeedKmh: impact.aiPostSpeedMps * 3.6,
+              afterSpadSignalId: this.spadSignals[this.spadSignals.length - 1],
+            };
 
-          this.penalties.push({
-            timeS: this.elapsedS,
-            stationName: 'Track Block',
-            reason: `${impact.severity.toUpperCase()} impact (${impact.impactSpeedKmh.toFixed(1)} km/h, ${impact.energyMj.toFixed(2)} MJ)`,
-            points: impact.scorePenalty,
-          });
+            this.penalties.push({
+              timeS: this.elapsedS,
+              stationName: 'Track Block',
+              reason: `${impact.severity.toUpperCase()} impact (${impact.impactSpeedKmh.toFixed(1)} km/h, ${impact.energyMj.toFixed(2)} MJ)`,
+              points: impact.scorePenalty,
+            });
 
-          this.eventQueue.push({
-            type: 'collision',
-            intensity: Math.min(1, impact.impactSpeedKmh / 24),
-            message: `${impact.severity === 'minor' ? 'Buffer bump' : 'COLLISION'}! ${impact.impactSpeedKmh.toFixed(1)} km/h • ${impact.energyMj.toFixed(2)} MJ`,
-          });
+            this.eventQueue.push({
+              type: 'collision',
+              intensity: Math.min(1, impact.impactSpeedKmh / 24),
+              message: `${impact.severity === 'minor' ? 'Buffer bump' : 'COLLISION'}! ${impact.impactSpeedKmh.toFixed(1)} km/h • ${impact.energyMj.toFixed(2)} MJ`,
+            });
 
-          if (impact.endsJourney) {
-            this.slowMoTimerS = 1.05;
-            this.pendingCrashReportTimerS = 1.35;
-            this.pendingCrashMessage = impact.damageSummary;
+            // Let player WATCH the collision clearly for 4.2s (1.6s slow-mo + 2.6s settling) before popup!
+            if (impact.endsJourney) {
+              this.slowMoTimerS = 1.6;
+              this.pendingCrashReportTimerS = 4.2;
+              this.crashBannerDismissed = false;
+              this.pendingCrashMessage = impact.damageSummary;
+            }
+            break;
           }
         }
       }

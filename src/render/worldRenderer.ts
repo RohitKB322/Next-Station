@@ -219,7 +219,7 @@ export class WorldRenderer {
   private crashDustPool: { g: Graphics; vx: number; vy: number; life: number; maxLife: number }[] = [];
 
   private playerCoaches: CoachVisual[] = [];
-  private aiCoaches: CoachVisual[] = [];
+  private aiFleetCoaches: CoachVisual[][] = [];
   private signalVisuals: SignalVisual[] = [];
   private oheMasts: Sprite[] = [];
   private fgPosts: Container[] = [];
@@ -979,16 +979,17 @@ export class WorldRenderer {
       }
     }
 
+    // Solid heavy bogies anchored seamlessly into chassis bolsters (y=-31, height=62 -> -62..0!)
     const bogieLeft = new Sprite(this.assets.bogie);
     bogieLeft.anchor.set(0.5, 0.5);
     bogieLeft.x = bogieLeftX;
-    bogieLeft.y = -27;
+    bogieLeft.y = -31;
     container.addChild(bogieLeft);
 
     const bogieRight = new Sprite(this.assets.bogie);
     bogieRight.anchor.set(0.5, 0.5);
     bogieRight.x = bogieRightX;
-    bogieRight.y = -27;
+    bogieRight.y = -31;
     container.addChild(bogieRight);
 
     // 3. Body shell with punched-out windows & wide open doorways
@@ -1126,11 +1127,16 @@ export class WorldRenderer {
     this.playerTrainContainer.addChild(this.crowd.interiorContainer);
     this.playerTrainContainer.addChild(frontLayer);
 
-    // AI train ahead (12-car)
-    for (const c of sim.rake.coaches) {
-      const cv = this.createCoachVisual(c, 'VR  S', true);
-      this.aiTrainContainer.addChild(cv.container);
-      this.aiCoaches.push(cv);
+    // AI train fleet ahead (3 rakes pooled — closest dwells right at the next station!)
+    for (let t = 0; t < 3; t += 1) {
+      const fleetRake: CoachVisual[] = [];
+      for (const c of sim.rake.coaches) {
+        const cv = this.createCoachVisual(c, sim.service.destination_label, true);
+        cv.container.visible = false;
+        this.aiTrainContainer.addChild(cv.container);
+        fleetRake.push(cv);
+      }
+      this.aiFleetCoaches.push(fleetRake);
     }
   }
 
@@ -1485,8 +1491,8 @@ export class WorldRenderer {
       const isLeadingCoach = (i === this.playerCoaches.length - 1 && showHeadlightDown) || (i === 0 && !showHeadlightDown);
       cv.container.rotation = isLeadingCoach ? sim.cabPitchRad * dirSign : 0;
       cv.shell.y = -24 + bouncePx;
-      cv.bogieLeft.y = -27 + bouncePx * 0.45;
-      cv.bogieRight.y = -27 + bouncePx * 0.45;
+      cv.bogieLeft.y = -31 + bouncePx * 0.35;
+      cv.bogieRight.y = -31 + bouncePx * 0.35;
 
       glowWrap.x = cCenterPx;
       glowWrap.y = bouncePx;
@@ -1511,22 +1517,26 @@ export class WorldRenderer {
       }
     }
 
-    // Update AI train ahead (includes post-impact longitudinal jolt oscillation!)
-    if (sim.aiTrain.active) {
-      this.aiTrainContainer.visible = true;
-      const aiMinPx = (Math.min(sim.aiTrain.frontPosM, sim.aiTrain.rearPosM) + sim.aiTrain.joltOffsetM) * PX_PER_M;
-      for (let i = 0; i < this.aiCoaches.length; i += 1) {
-        const cv = this.aiCoaches[i];
+    // Update ALL active AI trains in fleet ahead (includes post-impact longitudinal jolt oscillation!)
+    this.aiTrainContainer.visible = true;
+    for (let t = 0; t < this.aiFleetCoaches.length; t += 1) {
+      const fleetRake = this.aiFleetCoaches[t];
+      const ai = sim.aiTrains[t];
+      if (!ai || !ai.active) {
+        for (const cv of fleetRake) cv.container.visible = false;
+        continue;
+      }
+      const aiMinPx = (Math.min(ai.frontPosM, ai.rearPosM) + ai.joltOffsetM) * PX_PER_M;
+      for (let i = 0; i < fleetRake.length; i += 1) {
+        const cv = fleetRake[i];
         const cCenterPx = aiMinPx + i * coachStepPx + coachHalfPx;
         const vis = cCenterPx + coachHalfPx >= viewLeftPx - 420 && cCenterPx - coachHalfPx <= viewRightPx + 420;
         cv.container.visible = vis;
         if (vis) {
           cv.container.x = cCenterPx;
-          for (const w of cv.wheels) w.rotation = sim.aiTrain.wheelAngleRad;
+          for (const w of cv.wheels) w.rotation = ai.wheelAngleRad;
         }
       }
-    } else {
-      this.aiTrainContainer.visible = false;
     }
 
     // Update crash dust particle pool
