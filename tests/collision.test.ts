@@ -119,9 +119,27 @@ describe('Rear-end train collision physics', () => {
       showDebug: false,
     });
     sim.startRun();
-    expect(sim.aiTrains.length).toBe(3);
+    expect(sim.aiTrains.length).toBe(6);
     expect(sim.aiTrains[0].stoppedAtStationId).toBe(sim.route.stations[1].id);
+    expect(sim.aiTrains[1].stoppedAtStationId).toBe(sim.route.stations[2].id);
+    expect(sim.aiTrains[2].stoppedAtStationId).toBe(sim.route.stations[3].id);
+    expect(sim.aiTrains[0].dwellTimerS).toBeGreaterThanOrEqual(40);
     // Signals behind occupied next station show restrictive aspect immediately
     expect(sim.signals[0].aspect === 'single_yellow' || sim.signals[0].aspect === 'red' || sim.signals[0].aspect === 'double_yellow').toBe(true);
+  });
+
+  it('computes cab crush, multi-coach damage, fire, smoke, and evacuation on severe impact', () => {
+    const res = resolveRearEndImpact({
+      playerMassKg: 670_000,
+      playerSpeedMps: 10.5,
+      aiMassKg: 600_000,
+      aiSpeedMps: 0,
+    });
+    expect(res.severity).toBe('severe');
+    expect(res.crushDistanceM).toBeGreaterThan(1.0);
+    expect(res.coachesDamaged).toBeGreaterThanOrEqual(3);
+    expect(res.fireIntensity).toBeGreaterThan(0.5);
+    expect(res.smokeIntensity).toBe(1.0);
+    expect(res.debrisCount).toBeGreaterThanOrEqual(40);
   });
 });

@@ -212,11 +212,20 @@ export class WorldRenderer {
   private fgPolesContainer = new Container();
   private sparksContainer = new Container();
   private crashDustContainer = new Container();
+  private debrisContainer = new Container();
+  private fireContainer = new Container();
+  private smokeContainer = new Container();
+  private evacPeopleContainer = new Container();
 
   private readonly farParallaxPeriod = 1600;
   private readonly midParallaxPeriod = 1800;
   private lastContactTriggered: number | null = null;
   private crashDustPool: { g: Graphics; vx: number; vy: number; life: number; maxLife: number }[] = [];
+  private debrisPool: { g: Graphics; vx: number; vy: number; rotVel: number; life: number; maxLife: number; groundY: number }[] = [];
+  private fireTongues: { g: Graphics; offsetX: number; baseY: number; phase: number }[] = [];
+  private smokePuffs: { g: Graphics; vx: number; vy: number; life: number; maxLife: number }[] = [];
+  private evacRunners: { s: Sprite; variantIdx: number; vx: number; phase: number; active: boolean }[] = [];
+  private smokeSpawnAccum = 0;
 
   private playerCoaches: CoachVisual[] = [];
   private aiFleetCoaches: CoachVisual[][] = [];
@@ -303,7 +312,11 @@ export class WorldRenderer {
     this.worldRoot.addChild(this.trackBedTile);
     this.worldRoot.addChild(this.aiTrainContainer);
     this.worldRoot.addChild(this.playerTrainContainer);
+    this.worldRoot.addChild(this.evacPeopleContainer);
+    this.worldRoot.addChild(this.smokeContainer);
     this.worldRoot.addChild(this.crashDustContainer);
+    this.worldRoot.addChild(this.fireContainer);
+    this.worldRoot.addChild(this.debrisContainer);
     this.worldRoot.addChild(this.sparksContainer);
     this.worldRoot.addChild(this.signalsContainer);
     this.worldRoot.addChild(this.nearPlatformsContainer);
@@ -317,6 +330,7 @@ export class WorldRenderer {
     this.buildTrains(sim);
     this.buildSparkPool();
     this.buildCrashDustPool();
+    this.buildDebrisAndFirePools();
     this.buildRainPool();
 
     this.rebuildBackdrop(sim.config.timeOfDay, sim.config.weather);
@@ -1036,30 +1050,35 @@ export class WorldRenderer {
     }
 
     // Bright glowing cab headlight beam positioned at the new brow headlight + lower marker height!
+    // (Skip headlight beam cone on AI rear/trailing trains — they show glowing red tail lamps instead!)
     let headlightGlow: Graphics | null = null;
     let destText: Text | null = null;
     if (coachDef.cab_end) {
-      headlightGlow = new Graphics();
+      if (!isAi) {
+        headlightGlow = new Graphics();
+        const endX = coachDef.cab_end === 'front' ? W / 2 - 2 : -W / 2 + 2;
+        const dir = coachDef.cab_end === 'front' ? 1 : -1;
+        headlightGlow
+          .moveTo(endX, -158)
+          .lineTo(endX + dir * 700, -210)
+          .lineTo(endX + dir * 700, 12)
+          .lineTo(endX, -138)
+          .closePath()
+          .fill({ color: 0xfff2c2, alpha: 0.14 });
+        headlightGlow
+          .moveTo(endX, -154)
+          .lineTo(endX + dir * 340, -172)
+          .lineTo(endX + dir * 340, -24)
+          .lineTo(endX, -142)
+          .closePath()
+          .fill({ color: 0xfff6d6, alpha: 0.22 });
+        headlightGlow.circle(endX, -149, 14).fill({ color: 0xfff0b0, alpha: 0.48 });
+        headlightGlow.circle(endX, -149, 6).fill({ color: 0xffffff, alpha: 0.96 });
+        container.addChild(headlightGlow);
+      }
+
       const endX = coachDef.cab_end === 'front' ? W / 2 - 2 : -W / 2 + 2;
       const dir = coachDef.cab_end === 'front' ? 1 : -1;
-      headlightGlow
-        .moveTo(endX, -158)
-        .lineTo(endX + dir * 700, -210)
-        .lineTo(endX + dir * 700, 12)
-        .lineTo(endX, -138)
-        .closePath()
-        .fill({ color: 0xfff2c2, alpha: 0.14 });
-      headlightGlow
-        .moveTo(endX, -154)
-        .lineTo(endX + dir * 340, -172)
-        .lineTo(endX + dir * 340, -24)
-        .lineTo(endX, -142)
-        .closePath()
-        .fill({ color: 0xfff6d6, alpha: 0.22 });
-      headlightGlow.circle(endX, -149, 14).fill({ color: 0xfff0b0, alpha: 0.48 });
-      headlightGlow.circle(endX, -149, 6).fill({ color: 0xffffff, alpha: 0.96 });
-      container.addChild(headlightGlow);
-
       // Dedicated dark LED housing box neatly placed on cab side above motorman door
       const ledBox = new Graphics();
       ledBox.roundRect(endX - dir * 82 - 24, -172, 48, 17, 3).fill(0x11151b);
@@ -1127,8 +1146,8 @@ export class WorldRenderer {
     this.playerTrainContainer.addChild(this.crowd.interiorContainer);
     this.playerTrainContainer.addChild(frontLayer);
 
-    // AI train fleet ahead (3 rakes pooled — closest dwells right at the next station!)
-    for (let t = 0; t < 3; t += 1) {
+    // Busy peak-hour AI train fleet ahead (6 rakes pooled — packed at upcoming stations!)
+    for (let t = 0; t < 6; t += 1) {
       const fleetRake: CoachVisual[] = [];
       for (const c of sim.rake.coaches) {
         const cv = this.createCoachVisual(c, sim.service.destination_label, true);
@@ -1285,21 +1304,107 @@ export class WorldRenderer {
     }
   }
 
-  private spawnCollisionBurst(contactX: number): void {
+  private buildDebrisAndFirePools(): void {
+    // 1. Tumbling broken metal / yellow cab / glass shards
+    const colors = [0xe8b92e, 0x8d307c, 0xd8d5ce, 0xc8e4f5, 0x2c3038, 0xb8292f];
+    for (let i = 0; i < 48; i += 1) {
+      const g = new Graphics();
+      const c = colors[i % colors.length];
+      if (i % 3 === 0) {
+        g.moveTo(-6, -4).lineTo(8, -2).lineTo(4, 6).lineTo(-4, 5).closePath().fill(c);
+      } else {
+        g.rect(-7, -3, 14, 6).fill(c);
+      }
+      g.visible = false;
+      this.debrisContainer.addChild(g);
+      this.debrisPool.push({ g, vx: 0, vy: 0, rotVel: 0, life: 0, maxLife: 2.5, groundY: 4 + (i % 5) * 4 });
+    }
+
+    // 2. Layered flickering fire tongues anchored on crumpled cab contact zone
+    for (let i = 0; i < 18; i += 1) {
+      const g = new Graphics();
+      const isCore = i % 3 === 0;
+      const col = isCore ? 0xfff08a : i % 2 === 0 ? 0xff922b : 0xe03131;
+      const r = isCore ? 12 : 18 + (i % 4) * 5;
+      g.moveTo(-r * 0.7, 0).quadraticCurveTo(0, -r * 2.5, r * 0.7, 0).closePath().fill({ color: col, alpha: isCore ? 0.92 : 0.76 });
+      g.visible = false;
+      this.fireContainer.addChild(g);
+      this.fireTongues.push({
+        g,
+        offsetX: (i - 9) * 14,
+        baseY: -48 - (i % 4) * 24,
+        phase: i * 1.15,
+      });
+    }
+
+    // 3. Billowing dark charcoal smoke puffs rising from the fire
+    for (let i = 0; i < 36; i += 1) {
+      const g = new Graphics();
+      g.circle(0, 0, 20 + (i % 5) * 7).fill({ color: i % 3 === 0 ? 0x262930 : 0x3b3f47, alpha: 0.62 });
+      g.visible = false;
+      this.smokeContainer.addChild(g);
+      this.smokePuffs.push({ g, vx: 0, vy: 0, life: 0, maxLife: 2.8 });
+    }
+
+    // 4. Panicked rushing commuter pool (burst out of open doorways away from wreck — zero gore!)
+    for (let i = 0; i < 32; i += 1) {
+      const variantIdx = i % this.assets.people.length;
+      const s = new Sprite(this.assets.people[variantIdx].walkFrames[0]);
+      s.anchor.set(0.5, 1.0);
+      s.visible = false;
+      this.evacPeopleContainer.addChild(s);
+      this.evacRunners.push({
+        s,
+        variantIdx,
+        vx: 0,
+        phase: (i * 0.8) % 8,
+        active: false,
+      });
+    }
+  }
+
+  private spawnCollisionBurst(contactX: number, debrisCount = 42, evacuate = true): void {
     // Sparks explosion
-    for (let i = 0; i < 28; i += 1) {
-      this.spawnSpark(contactX, -88 + (Math.random() - 0.5) * 32);
+    for (let i = 0; i < 36; i += 1) {
+      this.spawnSpark(contactX, -88 + (Math.random() - 0.5) * 44);
     }
     // Billowing concrete/dust puff cloud
     for (const d of this.crashDustPool) {
-      d.life = 0.65 + Math.random() * 0.55;
+      d.life = 0.85 + Math.random() * 0.65;
       d.maxLife = d.life;
-      d.g.x = contactX + (Math.random() - 0.5) * 44;
-      d.g.y = -40 - Math.random() * 90;
-      d.vx = (Math.random() - 0.5) * 140;
-      d.vy = -30 - Math.random() * 110;
-      d.g.scale.set(0.7 + Math.random() * 0.6);
+      d.g.x = contactX + (Math.random() - 0.5) * 56;
+      d.g.y = -40 - Math.random() * 100;
+      d.vx = (Math.random() - 0.5) * 160;
+      d.vy = -30 - Math.random() * 120;
+      d.g.scale.set(0.75 + Math.random() * 0.7);
       d.g.visible = true;
+    }
+    // Flying broken metal, yellow cab pieces & shattered glass!
+    for (let i = 0; i < Math.min(debrisCount, this.debrisPool.length); i += 1) {
+      const p = this.debrisPool[i];
+      p.life = 2.6 + Math.random() * 2.2;
+      p.maxLife = p.life;
+      p.g.x = contactX + (Math.random() - 0.5) * 48;
+      p.g.y = -88 - Math.random() * 68;
+      p.vx = (Math.random() - 0.5) * 440;
+      p.vy = -120 - Math.random() * 340;
+      p.rotVel = (Math.random() - 0.5) * 14;
+      p.g.visible = true;
+      p.g.alpha = 1;
+    }
+    // Evacuating rushing commuters sprinting away from both trains!
+    if (evacuate) {
+      for (let i = 0; i < this.evacRunners.length; i += 1) {
+        const r = this.evacRunners[i];
+        const runLeft = i < this.evacRunners.length / 2;
+        const doorSpread = (i % 8) * 110;
+        r.s.x = contactX + (runLeft ? -140 - doorSpread : 140 + doorSpread);
+        r.s.y = -6 + (i % 3) * 8;
+        r.vx = (runLeft ? -1 : 1) * (95 + Math.random() * 90);
+        r.s.scale.set(runLeft ? -0.95 : 0.95, 0.95);
+        r.s.visible = true;
+        r.active = true;
+      }
     }
   }
 
@@ -1387,12 +1492,16 @@ export class WorldRenderer {
     this.worldRoot.x = this.width * cabAnchorFrac - this.cameraX * this.worldScale + shakeX;
     this.worldRoot.y = this.railHeadScreenY + shakeY;
 
-    // Trigger burst VFX on fresh collision contact
+    // Trigger burst VFX on fresh collision contact (or clear pools on restart!)
     if (sim.lastCollisionContactPosM !== null && sim.lastCollisionContactPosM !== this.lastContactTriggered) {
       this.lastContactTriggered = sim.lastCollisionContactPosM;
-      this.spawnCollisionBurst(sim.lastCollisionContactPosM * PX_PER_M);
-    } else if (sim.lastCollisionContactPosM === null) {
+      this.spawnCollisionBurst(sim.lastCollisionContactPosM * PX_PER_M, sim.crashDebrisCount, sim.evacuateActive);
+    } else if (sim.lastCollisionContactPosM === null && this.lastContactTriggered !== null) {
       this.lastContactTriggered = null;
+      for (const f of this.fireTongues) f.g.visible = false;
+      for (const s of this.smokePuffs) { s.life = 0; s.g.visible = false; }
+      for (const p of this.debrisPool) { p.life = 0; p.g.visible = false; }
+      for (const r of this.evacRunners) { r.active = false; r.s.visible = false; }
     }
 
     // Impact flash & Parsik Tunnel ambient darkness overlay
@@ -1426,9 +1535,9 @@ export class WorldRenderer {
     this.midBuildingsLayer.x = -(((this.cameraX * 0.14) % this.midParallaxPeriod) + this.midParallaxPeriod) % this.midParallaxPeriod;
     this.midTreesContainer.x = this.midBuildingsLayer.x;
 
-    // TRUE 1:1 WORLD-LOCKED TRACK BED & SLEEPERS SCROLLING (fixes frozen track bug!)
-    const trackLeftPx = Math.floor(viewLeftPx) - 384;
-    const trackWidthPx = Math.ceil(viewW) + 768;
+    // TRUE 1:1 WORLD-LOCKED TRACK BED & SLEEPERS SCROLLING (generous overscan -> never cuts off!)
+    const trackLeftPx = Math.floor(viewLeftPx) - 1024;
+    const trackWidthPx = Math.max(Math.ceil(viewW) + 2048, 5200);
     this.trackBedTile.x = trackLeftPx;
     this.trackBedTile.width = trackWidthPx;
     this.trackBedTile.tilePosition.x = -trackLeftPx;
@@ -1488,8 +1597,19 @@ export class WorldRenderer {
 
       cv.container.x = cCenterPx;
       cv.container.y = 0;
-      const isLeadingCoach = (i === this.playerCoaches.length - 1 && showHeadlightDown) || (i === 0 && !showHeadlightDown);
-      cv.container.rotation = isLeadingCoach ? sim.cabPitchRad * dirSign : 0;
+      const orderFromFront = showHeadlightDown ? (this.playerCoaches.length - 1 - i) : i;
+      const isLeadingCoach = orderFromFront === 0;
+      cv.container.rotation = isLeadingCoach
+        ? sim.cabPitchRad * dirSign
+        : (sim.coachShockAngles[orderFromFront] ?? 0) * dirSign;
+      // Visually squeeze/crumple the leading front cab on impact + subtle scorch darken!
+      if (isLeadingCoach && sim.crushRatio > 0.01) {
+        cv.container.scale.x = Math.max(0.84, 1 - sim.crushRatio);
+        cv.shell.tint = sim.crashFireIntensity > 0.3 ? 0xa3958e : 0xd0c8c2;
+      } else {
+        cv.container.scale.x = 1;
+        cv.shell.tint = orderFromFront === 1 && sim.crashFireIntensity > 0.4 ? 0xcac0ba : 0xffffff;
+      }
       cv.shell.y = -24 + bouncePx;
       cv.bogieLeft.y = -31 + bouncePx * 0.35;
       cv.bogieRight.y = -31 + bouncePx * 0.35;
@@ -1539,7 +1659,7 @@ export class WorldRenderer {
       }
     }
 
-    // Update crash dust particle pool
+    // Update crash dust, tumbling debris, flickering FIRE, rising smoke plume & rushing commuters!
     for (const d of this.crashDustPool) {
       if (d.life <= 0) continue;
       d.life -= dt;
@@ -1554,6 +1674,81 @@ export class WorldRenderer {
       const ratio = d.life / d.maxLife;
       d.g.alpha = ratio * 0.55;
       d.g.scale.set(0.9 + (1 - ratio) * 1.1);
+    }
+
+    for (const p of this.debrisPool) {
+      if (p.life <= 0) continue;
+      p.life -= dt;
+      if (p.life <= 0) {
+        p.g.visible = false;
+        continue;
+      }
+      p.g.x += p.vx * dt;
+      p.g.y += p.vy * dt;
+      p.vy += 680 * dt;
+      if (p.g.y >= p.groundY) {
+        p.g.y = p.groundY;
+        p.vy *= -0.34;
+        p.vx *= 0.72;
+        p.rotVel *= 0.6;
+      }
+      p.g.rotation += p.rotVel * dt;
+      p.g.alpha = Math.min(1, p.life * 0.85);
+    }
+
+    // Active flickering FIRE & billowing dark charcoal smoke ANCHORED RIGHT ON THE CRUMPLED FRONT CAB!
+    // (Stays visibly burning wherever the train slides AND throughout View Scene inspection!)
+    if (sim.crashFireIntensity > 0.05) {
+      const fxBase = (sim.physics.frontPosM - dirSign * 1.4) * PX_PER_M;
+      for (const f of this.fireTongues) {
+        f.g.visible = true;
+        f.g.x = fxBase + f.offsetX * (0.65 + sim.crashFireIntensity * 0.55);
+        f.g.y = f.baseY - 12;
+        const flick = 0.8 + Math.abs(Math.sin(this.animTimeS * 14 + f.phase)) * 0.95;
+        f.g.scale.set(0.95 + sim.crashFireIntensity * 0.65, flick * (0.75 + sim.crashFireIntensity * 1.05));
+      }
+      this.smokeSpawnAccum += dt;
+      if (this.smokeSpawnAccum > 0.08) {
+        this.smokeSpawnAccum = 0;
+        for (const sp of this.smokePuffs) {
+          if (sp.life <= 0) {
+            sp.life = 2.2 + Math.random() * 1.4;
+            sp.maxLife = sp.life;
+            sp.g.x = fxBase + (Math.random() - 0.5) * 95;
+            sp.g.y = -115 - Math.random() * 55;
+            sp.vx = -24 + (Math.random() - 0.5) * 44;
+            sp.vy = -85 - Math.random() * 68;
+            sp.g.scale.set(0.75);
+            sp.g.visible = true;
+            break;
+          }
+        }
+      }
+    } else {
+      for (const f of this.fireTongues) f.g.visible = false;
+    }
+
+    for (const sp of this.smokePuffs) {
+      if (sp.life <= 0) continue;
+      sp.life -= dt;
+      if (sp.life <= 0) {
+        sp.g.visible = false;
+        continue;
+      }
+      sp.g.x += sp.vx * dt;
+      sp.g.y += sp.vy * dt;
+      sp.vx += 8 * dt;
+      const ratio = sp.life / sp.maxLife;
+      sp.g.alpha = ratio * 0.58;
+      sp.g.scale.set(0.65 + (1 - ratio) * 2.2);
+    }
+
+    // Evacuating rushing commuters sprinting away from the wreck (8-frame walk/run cycle!)
+    for (const r of this.evacRunners) {
+      if (!r.active) continue;
+      r.s.x += r.vx * dt;
+      r.phase = (r.phase + dt * 15) % 8;
+      r.s.texture = this.assets.people[r.variantIdx].walkFrames[Math.floor(r.phase)];
     }
 
     // Update pooled 350+ commuters (platform + swaying interior riders)

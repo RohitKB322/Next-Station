@@ -249,6 +249,10 @@ export interface CollisionReport {
   energyMj: number;
   peakForceMn: number;
   bufferCompressionM: number;
+  crushDistanceM: number;
+  coachesDamaged: number;
+  fireIntensity: number;
+  smokeIntensity: number;
   severity: 'minor' | 'moderate' | 'severe';
   damageSummary: string;
   contactPosM: number;

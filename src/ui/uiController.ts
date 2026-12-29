@@ -32,6 +32,7 @@ export class UiController {
   private readonly callbacks: UiCallbacks;
   private draftConfig: SessionConfig;
   private lastPhase = '';
+  private lastReportHidden = false;
   private toasts: HudToast[] = [];
   private nextToastId = 1;
 
@@ -94,8 +95,9 @@ export class UiController {
       }
     }
 
-    if (sim.phase !== this.lastPhase || (sim.phase === 'ended' && !sim.reportHidden && !this.root.querySelector('.report-card')) || (sim.phase === 'ended' && sim.reportHidden && this.root.querySelector('.report-card'))) {
+    if (sim.phase !== this.lastPhase || (sim.phase === 'ended' && sim.reportHidden !== this.lastReportHidden)) {
       this.lastPhase = sim.phase;
+      this.lastReportHidden = sim.reportHidden;
       if (sim.phase === 'menu') this.renderMenu();
       else if (sim.phase === 'ended') {
         if (sim.reportHidden) this.renderHiddenReportPill(sim);
@@ -621,7 +623,7 @@ export class UiController {
               ${r.collision.impactSpeedKmh.toFixed(1)} km/h closing speed •
               ${r.collision.energyMj.toFixed(2)} MJ kinetic energy •
               ${r.collision.peakForceMn.toFixed(2)} MN peak force •
-              ${r.collision.bufferCompressionM.toFixed(2)} m buffer compression
+              ${r.collision.crushDistanceM.toFixed(2)} m cab crush (${r.collision.coachesDamaged} coach${r.collision.coachesDamaged === 1 ? '' : 'es'} damaged)
               ${r.collision.afterSpadSignalId ? `<br/>Occurred after passing red signal ${r.collision.afterSpadSignalId}.` : ''}
             </div>` : ''}
           ${!r.collision && r.spadSignals.length > 0 ? `<div class="report-spad">SPAD violations logged: ${r.spadSignals.join(', ')} (-20 each).</div>` : ''}

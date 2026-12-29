@@ -14,11 +14,17 @@ export interface RearEndImpactResult {
   energyMj: number;
   peakForceMn: number;
   bufferCompressionM: number;
+  crushDistanceM: number;
   playerPostSpeedMps: number;
   aiPostSpeedMps: number;
   severity: CollisionSeverity;
   damageSummary: string;
   cabPitchRad: number;
+  secondCoachAngleRad: number;
+  coachesDamaged: number;
+  fireIntensity: number; // 0..1
+  smokeIntensity: number; // 0..1
+  debrisCount: number;
   scorePenalty: number;
   endsJourney: boolean;
 }
@@ -26,7 +32,7 @@ export interface RearEndImpactResult {
 /**
  * Deterministic rear-end train-to-train collision solver using fixed 1 ms sub-steps.
  * Conserves linear momentum between the two rakes while a hydraulic buffer/coupler
- * spring-damper absorbs closing energy (inspired by spec §17 gameplay physics).
+ * spring-damper absorbs closing energy and excess energy crushes the front cab/coaches.
  */
 export function resolveRearEndImpact(input: RearEndImpactInput): RearEndImpactResult {
   const m1 = Math.max(100000, input.playerMassKg);
@@ -54,7 +60,6 @@ export function resolveRearEndImpact(input: RearEndImpactInput): RearEndImpactRe
 
   const kBuffer = bufferMaxForceN / bufferStrokeM;
   const cBuffer = 2 * 0.68 * Math.sqrt(kBuffer * reducedMass);
-  // Stiffer structural frame resistance once hydraulic buffers bottom out
   const kCrush = kBuffer * 3.6;
 
   for (let step = 0; step < 450; step += 1) {
@@ -75,7 +80,6 @@ export function resolveRearEndImpact(input: RearEndImpactInput): RearEndImpactRe
       const contactF = Math.max(0, springF + dampF);
       peakForceN = Math.max(peakForceN, contactF);
 
-      // Equal-and-opposite impulse conserves momentum (no external force during brief contact)
       const a1 = -contactF / m1;
       const a2 = contactF / m2;
       v1 += a1 * subDt;
@@ -86,7 +90,6 @@ export function resolveRearEndImpact(input: RearEndImpactInput): RearEndImpactRe
     x2 += v2 * subDt;
   }
 
-  // Clamp subtle numerical drift and ensure realistic non-negative forward speeds
   if (!separated && v1 > v2) {
     const sharedV = (m1 * v1 + m2 * v2) / (m1 + m2);
     v1 = sharedV;
@@ -94,24 +97,42 @@ export function resolveRearEndImpact(input: RearEndImpactInput): RearEndImpactRe
   }
 
   const peakForceMn = peakForceN / 1e6;
-  const bufferCompressionM = Math.min(2.2, maxCompM);
+  const bufferCompressionM = Math.min(2.4, maxCompM);
+  // Excess energy past 1.5 MJ hydraulic buffer capacity permanently crushes/squeezes front cab structure
+  const leftoverMj = Math.max(0, energyMj - 1.5);
+  const crushDistanceM = Math.min(3.2, leftoverMj * 0.19);
 
   let severity: CollisionSeverity = 'minor';
   let damageSummary = 'Hydraulic buffers absorbed the jolt — passengers stumble, minor bumper scuff.';
   let cabPitchRad = -0.022;
+  let secondCoachAngleRad = 0;
+  let coachesDamaged = 1;
+  let fireIntensity = 0;
+  let smokeIntensity = 0.18;
+  let debrisCount = 8;
   let scorePenalty = -12;
   let endsJourney = false;
 
   if (impactSpeedKmh >= 24 || energyMj >= 6.8) {
     severity = 'severe';
-    damageSummary = 'Severe rear-end collision — front cab crumpled & leading bogie lifted. Service suspended for inquiry.';
-    cabPitchRad = -0.095;
+    damageSummary = 'Severe rear-end collision — front cab crumpled, traction fire ignited, leading coaches buckled. Evacuation underway.';
+    cabPitchRad = -0.135;
+    secondCoachAngleRad = 0.055;
+    coachesDamaged = Math.min(4, 2 + Math.floor(energyMj / 8));
+    fireIntensity = Math.min(1, 0.58 + (energyMj - 6) * 0.032);
+    smokeIntensity = 1.0;
+    debrisCount = 46;
     scorePenalty = -50;
     endsJourney = true;
   } else if (impactSpeedKmh >= 9 || energyMj >= 0.85) {
     severity = 'moderate';
-    damageSummary = 'Buffers bottomed out — front cab panels dented, train ahead shoved forward. Inquiry required.';
-    cabPitchRad = -0.052;
+    damageSummary = 'Buffers bottomed out — front cab squeezed & dented, broken glass & smoke, passengers evacuating.';
+    cabPitchRad = -0.072;
+    secondCoachAngleRad = 0.024;
+    coachesDamaged = 2;
+    fireIntensity = impactSpeedKmh >= 15 ? 0.35 : 0.15;
+    smokeIntensity = 0.68;
+    debrisCount = 26;
     scorePenalty = -28;
     endsJourney = true;
   }
@@ -121,11 +142,17 @@ export function resolveRearEndImpact(input: RearEndImpactInput): RearEndImpactRe
     energyMj,
     peakForceMn,
     bufferCompressionM,
+    crushDistanceM,
     playerPostSpeedMps: Math.max(0, v1),
     aiPostSpeedMps: Math.max(0, v2),
     severity,
     damageSummary,
     cabPitchRad,
+    secondCoachAngleRad,
+    coachesDamaged,
+    fireIntensity,
+    smokeIntensity,
+    debrisCount,
     scorePenalty,
     endsJourney,
   };

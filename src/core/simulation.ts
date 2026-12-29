@@ -113,6 +113,14 @@ export class GameSimulation {
   public cameraShake = 0;
   public cabPitchRad = 0;
   public cabPitchVel = 0;
+  public crushRatio = 0; // 0 = pristine, up to ~0.16 compressed/crumpled front cab!
+  public secondCoachBuckleRad = 0;
+  public coachShockAngles: number[] = Array(12).fill(0);
+  public coachShockVels: number[] = Array(12).fill(0);
+  public crashFireIntensity = 0;
+  public crashSmokeIntensity = 0;
+  public crashDebrisCount = 0;
+  public evacuateActive = false;
   public slowMoTimerS = 0;
   public impactFlash = 0;
   public lastCollisionContactPosM: number | null = null;
@@ -173,40 +181,41 @@ export class GameSimulation {
       return;
     }
 
-    // Spawn 3 live local trains ahead for authentic Mumbai peak traffic:
-    // #0 starts RIGHT at the very next station (visible immediately at Red / Yellow!)
-    // #1 starts ~2-3 stations further ahead
-    // #2 starts ~5 stations further ahead
-    const startIndices = [1, Math.min(stops.length - 1, 3), Math.min(stops.length - 1, 5)];
-    const uniqueIdx = Array.from(new Set(startIndices));
+    // Spawn a BUSY peak-hour Mumbai local fleet packed at EVERY station ahead!
+    // Train #0 holds at the VERY NEXT station (e.g. Marine Lines) for ~45 s so players
+    // IMMEDIATELY see a Red / Single Yellow signal & encounter the train right away!
+    const maxFleet = Math.min(6, Math.max(1, stops.length - 1));
+    const startIndices: number[] = [];
+    for (let k = 1; k <= maxFleet; k += 1) {
+      startIndices.push(k);
+    }
 
     this.aiTrainConfigs = [];
     this.aiTrains = [];
 
-    for (let k = 0; k < uniqueIdx.length; k += 1) {
-      const stIdx = uniqueIdx[k];
+    for (let k = 0; k < startIndices.length; k += 1) {
+      const stIdx = startIndices[k];
       const st = this.route.stationMap.get(stops[stIdx].station_id);
       if (!st) continue;
       const stopMark = getStopMarkPosM(st, this.rake, this.config.direction);
       const laterStops = stops.slice(stIdx + 1).map((s) => ({
         station_id: s.station_id,
-        dwell_s: k === 0 ? 22 : 16,
+        dwell_s: k === 0 ? 32 : 22 + (k % 3) * 6,
       }));
       const cfg = {
         enabled: true,
-        initial_front_m: stopMark + dirSign * (k === 0 ? 0 : 120),
-        cruise_speed_kmh: this.config.serviceType === 'fast' ? 66 : 54,
+        initial_front_m: stopMark,
+        cruise_speed_kmh: this.config.serviceType === 'fast' ? 60 : 48,
         stops: laterStops,
       };
       const ai = createAiTrainState(cfg, this.config.direction, this.rake);
-      // Have lead train #0 holding at the next station initially so player spots it & can stop or collide!
-      if (k === 0) {
-        ai.frontPosM = stopMark;
-        ai.rearPosM = stopMark - dirSign * getRakeTotalLengthM(this.rake);
-        ai.speedMps = 0;
-        ai.stoppedAtStationId = st.id;
-        ai.dwellTimerS = 26;
-      }
+      // Stagger dwell timers cleanly so Train #0 holds at Marine Lines long enough that
+      // players running a Red signal encounter it RIGHT at Marine Lines (not 3-4 stops later!)
+      ai.frontPosM = stopMark;
+      ai.rearPosM = stopMark - dirSign * getRakeTotalLengthM(this.rake);
+      ai.speedMps = 0;
+      ai.stoppedAtStationId = st.id;
+      ai.dwellTimerS = k === 0 ? 78 : 55 + k * 22;
       this.aiTrainConfigs.push(cfg);
       this.aiTrains.push(ai);
     }
@@ -293,6 +302,14 @@ export class GameSimulation {
     this.cameraShake = 0;
     this.cabPitchRad = 0;
     this.cabPitchVel = 0;
+    this.crushRatio = 0;
+    this.secondCoachBuckleRad = 0;
+    this.coachShockAngles.fill(0);
+    this.coachShockVels.fill(0);
+    this.crashFireIntensity = 0;
+    this.crashSmokeIntensity = 0;
+    this.crashDebrisCount = 0;
+    this.evacuateActive = false;
     this.slowMoTimerS = 0;
     this.impactFlash = 0;
     this.lastCollisionContactPosM = null;
@@ -530,10 +547,18 @@ export class GameSimulation {
     this.collisionCooldownS = Math.max(0, this.collisionCooldownS - dt);
     this.slowMoTimerS = Math.max(0, this.slowMoTimerS - dt);
 
-    // Damped spring for front cab dent/pitch rock after impact
-    const pitchAccel = -28 * this.cabPitchRad - 6.2 * this.cabPitchVel;
+    // Damped spring for front cab dent/pitch rock + coach-by-coach accordion shockwave!
+    const targetCabRest = this.crushRatio > 0.03 ? -this.crushRatio * 0.65 : 0;
+    const pitchAccel = -26 * (this.cabPitchRad - targetCabRest) - 5.4 * this.cabPitchVel;
     this.cabPitchVel += pitchAccel * dt;
     this.cabPitchRad += this.cabPitchVel * dt;
+
+    for (let i = 0; i < 12; i += 1) {
+      const rest = i === 1 ? this.secondCoachBuckleRad : 0;
+      const a = -32 * (this.coachShockAngles[i] - rest) - 6.8 * this.coachShockVels[i];
+      this.coachShockVels[i] += a * dt;
+      this.coachShockAngles[i] += this.coachShockVels[i] * dt;
+    }
 
     // If a moderate/severe crash occurred, let slow-mo impact settle before opening inquiry report
     if (this.pendingCrashReportTimerS >= 0) {
@@ -591,13 +616,13 @@ export class GameSimulation {
     this.prevAtpWarn = this.atp.activeWarning;
     this.prevAtpBrake = this.atp.autoBraking;
 
-    // ATP protection intervention overrides power & applies service brake when needed
-    // Note: if player already crossed a red signal, keep brakes assisted while still allowing crash physics!
-    const appliedPower = this.atp.autoBraking || this.stopCyclePhase === 'alighting' || this.stopCyclePhase === 'boarding'
+    // ATP warns loudly on overspeed / approaching red, and applies gentle safety assist
+    // (does not completely freeze the player so running a red signal carries genuine crash risk!)
+    const appliedPower = this.stopCyclePhase === 'alighting' || this.stopCyclePhase === 'boarding'
       ? 0
       : this.controls.powerNotch;
     const appliedBrake = this.atp.autoBraking
-      ? Math.max(this.controls.brakeTarget, 0.85)
+      ? Math.max(this.controls.brakeTarget, 0.35)
       : this.controls.brakeTarget;
 
     const prevFrontPosM = this.physics.frontPosM;
@@ -677,9 +702,20 @@ export class GameSimulation {
             this.controls.brakeTarget = 1.0;
 
             this.lastCollisionContactPosM = contactPosM;
-            this.cameraShake = Math.min(1.4, 0.48 + impact.impactSpeedKmh * 0.036);
-            this.cabPitchVel = impact.cabPitchRad * 10.5;
-            this.impactFlash = impact.severity === 'minor' ? 0.35 : 0.72;
+            this.cameraShake = Math.min(1.6, 0.55 + impact.impactSpeedKmh * 0.038);
+            this.cabPitchVel = impact.cabPitchRad * 11.5;
+            this.crushRatio = Math.min(0.18, impact.crushDistanceM / 21.0);
+            this.secondCoachBuckleRad = impact.secondCoachAngleRad;
+            // Propagate shock wave back coach-by-coach!
+            for (let ci = 0; ci < 12; ci += 1) {
+              const decay = Math.exp(-ci * 0.35);
+              this.coachShockVels[ci] = (ci % 2 === 0 ? -1 : 1) * decay * Math.min(0.9, impact.impactSpeedKmh * 0.025);
+            }
+            this.crashFireIntensity = impact.fireIntensity;
+            this.crashSmokeIntensity = impact.smokeIntensity;
+            this.crashDebrisCount = impact.debrisCount;
+            this.evacuateActive = impact.severity !== 'minor';
+            this.impactFlash = impact.severity === 'minor' ? 0.35 : 0.78;
             this.collisionCooldownS = 1.5;
 
             this.activeCollision = {
@@ -687,6 +723,10 @@ export class GameSimulation {
               energyMj: impact.energyMj,
               peakForceMn: impact.peakForceMn,
               bufferCompressionM: impact.bufferCompressionM,
+              crushDistanceM: impact.crushDistanceM,
+              coachesDamaged: impact.coachesDamaged,
+              fireIntensity: impact.fireIntensity,
+              smokeIntensity: impact.smokeIntensity,
               severity: impact.severity,
               damageSummary: impact.damageSummary,
               contactPosM,
