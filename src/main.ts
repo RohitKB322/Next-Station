@@ -207,7 +207,14 @@ async function bootstrap(): Promise<void> {
           if (ev.message) ui.addToast(ev.message, 'danger', 3.5);
           break;
         case 'spad':
-          audio.playBrakeHiss(1.2, 0.28);
+          audio.playAtpChime();
+          audio.playBrakeHiss(0.6, 0.16);
+          if (ev.message) ui.addToast(ev.message, 'danger', 4.6);
+          break;
+        case 'collision':
+          audio.playCollisionCrunch(ev.intensity ?? 0.7);
+          audio.playBrakeHiss(1.1, 0.25);
+          if (ev.message) ui.addToast(ev.message, 'danger', 5.0);
           break;
         case 'station_stop':
           if (ev.message) ui.addToast(ev.message, 'good', 4.2);

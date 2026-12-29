@@ -56,7 +56,7 @@ describe('Scoring engine (spec §13)', () => {
 });
 
 describe('Full Stage 1 simulation loop', () => {
-  it('terminates immediately with score 0 when passing a red signal', () => {
+  it('logs SPAD violation without immediately terminating the run', () => {
     const sim = new GameSimulation({
       direction: 'down',
       weather: 'clear',
@@ -66,28 +66,24 @@ describe('Full Stage 1 simulation loop', () => {
       showDebug: false,
     });
     sim.startRun();
-    // Force S-01 red and position train immediately before crossing it
-    sim.signals[0].aspect = 'red';
-    sim.config.aiTrainEnabled = false; // keep manual red aspect for deterministic test
     sim.physics.frontPosM = sim.signals[0].def.pos_m - 0.5;
     sim.physics.speedMps = 8;
     sim.setBrakeTarget(0);
     sim.setPowerNotch(4);
 
-    // Manually inject SPAD crossing by stepping physics directly with S-01 locked red
+    // Keep AI train occupying block immediately past S-01 (far enough to not crash immediately)
     const sigPos = sim.signals[0].def.pos_m;
     sim.aiTrain.active = true;
-    sim.aiTrain.rearPosM = sigPos + 10;
-    sim.aiTrain.frontPosM = sigPos + 260;
+    sim.aiTrain.rearPosM = sigPos + 120;
+    sim.aiTrain.frontPosM = sigPos + 376.9;
 
-    for (let i = 0; i < 60; i += 1) {
+    for (let i = 0; i < 30; i += 1) {
       sim.step(FIXED_DT);
-      if (sim.phase === 'ended') break;
     }
 
-    expect(sim.phase).toBe('ended');
-    expect(sim.endReason).toBe('spad');
-    expect(sim.report?.score).toBe(0);
+    expect(sim.phase).toBe('running');
+    expect(sim.spadSignals).toContain('S-01');
+    expect(sim.penalties.some((p) => p.reason.includes('S-01'))).toBe(true);
   });
 
   it('completes a station stop cycle (alight -> board -> guard double bell -> ack B)', () => {

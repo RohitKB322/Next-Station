@@ -124,38 +124,40 @@ export class UiController {
           <h1 class="menu-title">Mumbai Local</h1>
           <p class="menu-subtitle">Western Line • Churchgate ↔ Mumbai Central (12-Car Non-AC EMU)</p>
 
-          <div class="menu-section">
-            <div class="menu-label">Direction</div>
-            <div class="chip-row">
-              ${dirBtn('down', 'Down (CCG → MMCT)')}
-              ${dirBtn('up', 'Up (MMCT → CCG)')}
+          <div class="menu-grid">
+            <div class="menu-section">
+              <div class="menu-label">Direction</div>
+              <div class="chip-row">
+                ${dirBtn('down', 'Down (CCG → MMCT)')}
+                ${dirBtn('up', 'Up (MMCT → CCG)')}
+              </div>
             </div>
-          </div>
 
-          <div class="menu-section">
-            <div class="menu-label">Time of Day</div>
-            <div class="chip-row">
-              ${timeBtn('morning_peak', 'Morning Peak')}
-              ${timeBtn('afternoon', 'Afternoon')}
-              ${timeBtn('evening_peak', 'Evening Peak')}
-              ${timeBtn('late_night', 'Late Night')}
+            <div class="menu-section">
+              <div class="menu-label">Weather & Rail Adhesion</div>
+              <div class="chip-row">
+                ${weatherBtn('clear', 'Clear (Dry)')}
+                ${weatherBtn('monsoon', 'Monsoon (Wet)')}
+                ${weatherBtn('fog', 'Fog')}
+              </div>
             </div>
-          </div>
 
-          <div class="menu-section">
-            <div class="menu-label">Weather & Rail Adhesion</div>
-            <div class="chip-row">
-              ${weatherBtn('clear', 'Clear (Dry)')}
-              ${weatherBtn('monsoon', 'Monsoon (Wet)')}
-              ${weatherBtn('fog', 'Fog')}
+            <div class="menu-section">
+              <div class="menu-label">Time of Day</div>
+              <div class="chip-row">
+                ${timeBtn('morning_peak', 'Morning Peak')}
+                ${timeBtn('afternoon', 'Afternoon')}
+                ${timeBtn('evening_peak', 'Evening Peak')}
+                ${timeBtn('late_night', 'Late Night')}
+              </div>
             </div>
-          </div>
 
-          <div class="menu-section">
-            <div class="menu-label">Signalling Traffic</div>
-            <div class="chip-row">
-              <button class="chip ${cfg.aiTrainEnabled ? 'active' : ''}" data-ai="1">AI Local Ahead (4-Aspect)</button>
-              <button class="chip ${!cfg.aiTrainEnabled ? 'active' : ''}" data-ai="0">Clear Line (All Green)</button>
+            <div class="menu-section">
+              <div class="menu-label">Signalling Traffic</div>
+              <div class="chip-row">
+                <button class="chip ${cfg.aiTrainEnabled ? 'active' : ''}" data-ai="1">AI Local Ahead (4-Aspect)</button>
+                <button class="chip ${!cfg.aiTrainEnabled ? 'active' : ''}" data-ai="0">Clear Line (All Green)</button>
+              </div>
             </div>
           </div>
 
@@ -523,8 +525,8 @@ export class UiController {
         <div class="report-card">
           <div class="report-hero">
             <div>
-              <div class="menu-badge">${r.endReason === 'spad' ? 'SPAD — Run Terminated' : 'Journey Report'}</div>
-              <h2 class="menu-title" style="font-size:26px;">${r.serviceName}</h2>
+              <div class="menu-badge">${r.endReason === 'collision' ? 'Collision Inquiry Report' : r.endReason === 'spad' ? 'SPAD Inquiry Report' : 'Journey Report'}</div>
+              <h2 class="menu-title" style="font-size:24px;">${r.serviceName}</h2>
               <div class="report-stars">${starStr}</div>
               <p class="menu-subtitle">${r.rank} • ${r.endMessage}</p>
             </div>
@@ -535,7 +537,16 @@ export class UiController {
             </div>
           </div>
 
-          ${r.endReason === 'spad' ? `<div class="report-spad">Passing red signal ${r.spadSignalId ?? ''} always ends the run with a rating of 0.</div>` : ''}
+          ${r.collision ? `
+            <div class="report-spad">
+              <strong>${r.collision.severity.toUpperCase()} REAR-END IMPACT:</strong>
+              ${r.collision.impactSpeedKmh.toFixed(1)} km/h closing speed •
+              ${r.collision.energyMj.toFixed(2)} MJ kinetic energy •
+              ${r.collision.peakForceMn.toFixed(2)} MN peak force •
+              ${r.collision.bufferCompressionM.toFixed(2)} m buffer compression
+              ${r.collision.afterSpadSignalId ? `<br/>Occurred after passing red signal ${r.collision.afterSpadSignalId}.` : ''}
+            </div>` : ''}
+          ${!r.collision && r.spadSignals.length > 0 ? `<div class="report-spad">SPAD violations logged: ${r.spadSignals.join(', ')} (-20 each).</div>` : ''}
 
           <div class="report-stats">
             <div class="stat-box">

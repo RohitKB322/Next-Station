@@ -48,6 +48,9 @@ export function createAiTrainState(
       stoppedAtStationId: null,
       nextStopIdx: 0,
       wheelAngleRad: 0,
+      impactHoldS: 0,
+      joltOffsetM: 0,
+      joltVelMps: 0,
     };
   }
   return {
@@ -59,6 +62,9 @@ export function createAiTrainState(
     stoppedAtStationId: null,
     nextStopIdx: 0,
     wheelAngleRad: 0,
+    impactHoldS: 0,
+    joltOffsetM: 0,
+    joltVelMps: 0,
   };
 }
 
@@ -79,6 +85,24 @@ export function stepAiTrain(
   const dirSign = direction === 'down' ? 1 : -1;
   const rakeLen = getRakeTotalLengthM(rake);
   const cruiseMps = config.cruise_speed_kmh / 3.6;
+
+  // Damped longitudinal jolt oscillation after rear-end bump
+  if (Math.abs(ai.joltOffsetM) > 0.001 || Math.abs(ai.joltVelMps) > 0.001) {
+    const jAccel = -42 * ai.joltOffsetM - 8.5 * ai.joltVelMps;
+    ai.joltVelMps += jAccel * dt;
+    ai.joltOffsetM += ai.joltVelMps * dt;
+  }
+
+  // If shoved by a player collision, coast/decelerate under automatic emergency brake!
+  if (ai.impactHoldS > 0) {
+    ai.impactHoldS -= dt;
+    ai.speedMps = Math.max(0, ai.speedMps - 1.15 * dt);
+    const slideDist = ai.speedMps * dt;
+    ai.frontPosM += dirSign * slideDist;
+    ai.rearPosM = ai.frontPosM - dirSign * rakeLen;
+    ai.wheelAngleRad += (slideDist / WHEEL_RADIUS_M) * dirSign;
+    return;
+  }
 
   if (ai.stoppedAtStationId) {
     ai.speedMps = 0;

@@ -4,6 +4,7 @@ import {
   PERFECT_STOP_TOLERANCE_M,
 } from './constants';
 import type {
+  CollisionReport,
   Direction,
   EndReason,
   JourneyReport,
@@ -155,6 +156,8 @@ export function buildJourneyReport(params: {
   stationResults: StationStopResult[];
   penalties: PenaltyEntry[];
   spadSignalId?: string;
+  spadSignals?: string[];
+  collision?: CollisionReport;
 }): JourneyReport {
   let score = 80;
   for (const st of params.stationResults) {
@@ -166,6 +169,8 @@ export function buildJourneyReport(params: {
   score = Math.max(0, Math.min(100, Math.round(score)));
 
   if (params.endReason === 'spad') {
+    score = 0;
+  } else if (params.endReason === 'collision' && params.collision?.severity === 'severe') {
     score = 0;
   }
 
@@ -186,5 +191,7 @@ export function buildJourneyReport(params: {
     stationResults: params.stationResults,
     penalties: params.penalties,
     spadSignalId: params.spadSignalId,
+    spadSignals: params.spadSignals ?? (params.spadSignalId ? [params.spadSignalId] : []),
+    collision: params.collision,
   };
 }

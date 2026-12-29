@@ -2,7 +2,7 @@ export type Direction = 'down' | 'up';
 export type WeatherMode = 'clear' | 'monsoon' | 'fog';
 export type TimeOfDay = 'morning_peak' | 'afternoon' | 'evening_peak' | 'late_night';
 export type GamePhase = 'menu' | 'running' | 'paused' | 'ended';
-export type EndReason = 'completed' | 'spad' | 'buffer_hit';
+export type EndReason = 'completed' | 'spad' | 'collision' | 'buffer_hit';
 
 export type SignalAspect = 'green' | 'double_yellow' | 'single_yellow' | 'red';
 
@@ -217,6 +217,18 @@ export interface PenaltyEntry {
   points: number;
 }
 
+export interface CollisionReport {
+  impactSpeedKmh: number;
+  energyMj: number;
+  peakForceMn: number;
+  bufferCompressionM: number;
+  severity: 'minor' | 'moderate' | 'severe';
+  damageSummary: string;
+  contactPosM: number;
+  aiShoveSpeedKmh: number;
+  afterSpadSignalId?: string;
+}
+
 export interface JourneyReport {
   endReason: EndReason;
   endMessage: string;
@@ -234,6 +246,8 @@ export interface JourneyReport {
   stationResults: StationStopResult[];
   penalties: PenaltyEntry[];
   spadSignalId?: string;
+  spadSignals: string[];
+  collision?: CollisionReport;
 }
 
 export interface SimEvent {
@@ -246,6 +260,7 @@ export interface SimEvent {
     | 'atp_warn'
     | 'atp_brake'
     | 'spad'
+    | 'collision'
     | 'station_stop'
     | 'station_miss'
     | 'jerk_warn'
@@ -307,6 +322,9 @@ export interface AiTrainState {
   stoppedAtStationId: string | null;
   nextStopIdx: number;
   wheelAngleRad: number;
+  impactHoldS: number;
+  joltOffsetM: number;
+  joltVelMps: number;
 }
 
 export interface CoachRuntimeState {

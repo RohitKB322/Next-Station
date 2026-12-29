@@ -23,6 +23,7 @@ import type {
   AiTrainState,
   AtpState,
   CoachRuntimeState,
+  CollisionReport,
   ControlInput,
   EndReason,
   GamePhase,
@@ -39,6 +40,7 @@ import type {
   StationStopResult,
   StopCyclePhase,
 } from './types';
+import { resolveRearEndImpact } from '../physics/collisionPhysics';
 import { createInitialPhysicsState, stepTrainPhysics } from '../physics/trainPhysics';
 import {
   createAiTrainState,
@@ -96,8 +98,21 @@ export class GameSimulation {
 
   public stationResults: StationStopResult[] = [];
   public penalties: PenaltyEntry[] = [];
+  public spadSignals: string[] = [];
+  public activeCollision: CollisionReport | null = null;
   public report: JourneyReport | null = null;
   public endReason: EndReason | null = null;
+
+  // Impact & visual juice feedback state read by renderer
+  public cameraShake = 0;
+  public cabPitchRad = 0;
+  public cabPitchVel = 0;
+  public slowMoTimerS = 0;
+  public impactFlash = 0;
+  public lastCollisionContactPosM: number | null = null;
+  private collisionCooldownS = 0;
+  private pendingCrashReportTimerS = -1;
+  private pendingCrashMessage = '';
 
   private overspeedTimerS = 0;
   private overspeedCooldownS = 0;
@@ -187,6 +202,17 @@ export class GameSimulation {
     this.eventQueue = [];
     this.stationResults = [];
     this.penalties = [];
+    this.spadSignals = [];
+    this.activeCollision = null;
+    this.cameraShake = 0;
+    this.cabPitchRad = 0;
+    this.cabPitchVel = 0;
+    this.slowMoTimerS = 0;
+    this.impactFlash = 0;
+    this.lastCollisionContactPosM = null;
+    this.collisionCooldownS = 0;
+    this.pendingCrashReportTimerS = -1;
+    this.pendingCrashMessage = '';
     this.report = null;
     this.endReason = null;
     this.overspeedTimerS = 0;
@@ -375,20 +401,47 @@ export class GameSimulation {
       maxSpeedKmh: this.maxSpeedKmh,
       stationResults: this.stationResults,
       penalties: this.penalties,
-      spadSignalId,
+      spadSignalId: spadSignalId ?? this.spadSignals[0],
+      spadSignals: this.spadSignals,
+      collision: this.activeCollision ?? undefined,
     });
     this.eventQueue.push({
-      type: reason === 'spad' ? 'spad' : 'completed',
+      type: reason === 'spad' ? 'spad' : reason === 'collision' ? 'collision' : 'completed',
       message,
     });
+  }
+
+  public getTimeScale(): number {
+    return this.slowMoTimerS > 0 ? 0.3 : 1.0;
   }
 
   public step(dt: number): void {
     if (this.phase !== 'running') return;
 
-    this.elapsedS += dt;
-    this.overspeedCooldownS = Math.max(0, this.overspeedCooldownS - dt);
-    this.jerkCooldownS = Math.max(0, this.jerkCooldownS - dt);
+    // Decay visual impact juice smoothly even during slow-motion
+    this.cameraShake = Math.max(0, this.cameraShake - dt * 2.4);
+    this.impactFlash = Math.max(0, this.impactFlash - dt * 3.0);
+    this.collisionCooldownS = Math.max(0, this.collisionCooldownS - dt);
+    this.slowMoTimerS = Math.max(0, this.slowMoTimerS - dt);
+
+    // Damped spring for front cab dent/pitch rock after impact
+    const pitchAccel = -28 * this.cabPitchRad - 6.2 * this.cabPitchVel;
+    this.cabPitchVel += pitchAccel * dt;
+    this.cabPitchRad += this.cabPitchVel * dt;
+
+    // If a moderate/severe crash occurred, let slow-mo impact settle before opening inquiry report
+    if (this.pendingCrashReportTimerS >= 0) {
+      this.pendingCrashReportTimerS -= dt;
+      if (this.pendingCrashReportTimerS < 0) {
+        this.finishRun('collision', this.pendingCrashMessage);
+        return;
+      }
+    }
+
+    const simDt = dt * this.getTimeScale();
+    this.elapsedS += simDt;
+    this.overspeedCooldownS = Math.max(0, this.overspeedCooldownS - simDt);
+    this.jerkCooldownS = Math.max(0, this.jerkCooldownS - simDt);
 
     if (this.controls.bellAckQueued) {
       this.controls.bellAckQueued = false;
@@ -407,7 +460,7 @@ export class GameSimulation {
 
     // Step AI local train ahead & update all 4-aspect signals
     const aiCfg = { ...this.service.ai_train_ahead, enabled: this.config.aiTrainEnabled };
-    stepAiTrain(this.aiTrain, dt, aiCfg, this.config.direction, this.rake, this.section);
+    stepAiTrain(this.aiTrain, simDt, aiCfg, this.config.direction, this.rake, this.section);
     updateSignalAspects(this.signals, this.aiTrain, this.config.direction, this.section);
 
     // Evaluate Automatic Train Protection (ATP)
@@ -430,16 +483,17 @@ export class GameSimulation {
     this.prevAtpBrake = this.atp.autoBraking;
 
     // ATP protection intervention overrides power & applies service brake when needed
+    // Note: if player already crossed a red signal, keep brakes assisted while still allowing crash physics!
     const appliedPower = this.atp.autoBraking || this.stopCyclePhase === 'alighting' || this.stopCyclePhase === 'boarding'
       ? 0
       : this.controls.powerNotch;
     const appliedBrake = this.atp.autoBraking
-      ? Math.max(this.controls.brakeTarget, 0.92)
+      ? Math.max(this.controls.brakeTarget, 0.85)
       : this.controls.brakeTarget;
 
     const prevFrontPosM = this.physics.frontPosM;
     this.physics = stepTrainPhysics(this.physics, {
-      dt,
+      dt: simDt,
       powerNotch: appliedPower,
       brakeTarget: appliedBrake,
       emergencyBrake: this.controls.emergencyBrake,
@@ -461,15 +515,98 @@ export class GameSimulation {
     const speedKmh = this.physics.speedMps * 3.6;
     if (speedKmh > this.maxSpeedKmh) this.maxSpeedKmh = speedKmh;
 
-    // Detect SPAD (Signal Passed At Danger) — always ends run with rating 0
+    // Detect SPAD (Signal Passed At Danger) — logs violation & alarm, does NOT end the run!
     const spadSignal = detectSpad(this.signals, prevFrontPosM, this.physics.frontPosM, this.config.direction);
     if (spadSignal) {
-      this.finishRun(
-        'spad',
-        `Passed red signal ${spadSignal.def.id}! Journey terminated immediately.`,
-        spadSignal.def.id
-      );
-      return;
+      this.spadSignals.push(spadSignal.def.id);
+      this.penalties.push({
+        timeS: this.elapsedS,
+        stationName: spadSignal.def.id,
+        reason: `Passed red signal ${spadSignal.def.id}`,
+        points: -20,
+      });
+      this.cameraShake = Math.max(this.cameraShake, 0.32);
+      this.eventQueue.push({
+        type: 'spad',
+        message: `SPAD! Passed red signal ${spadSignal.def.id} (-20). Brake now — train may be ahead!`,
+      });
+    }
+
+    // Light realistic rear-end train-to-train crash physics when front meets AI train rear!
+    if (this.aiTrain.active && this.collisionCooldownS <= 0 && this.pendingCrashReportTimerS < 0) {
+      const dirSign = this.getDirectionSign();
+      const gapM = (this.aiTrain.rearPosM - this.physics.frontPosM) * dirSign;
+      if (gapM <= 0 && gapM > -28) {
+        const rakeLen = getRakeTotalLengthM(this.rake);
+        const relSpeedMps = this.physics.speedMps - this.aiTrain.speedMps;
+        if (relSpeedMps > 0.15) {
+          const contactPosM = this.aiTrain.rearPosM;
+          const aiMassKg = (540 + 60) * 1000; // loaded 12-car AI local ahead (~600 t)
+          const impact = resolveRearEndImpact({
+            playerMassKg: this.physics.totalMassT * 1000,
+            playerSpeedMps: this.physics.speedMps,
+            aiMassKg,
+            aiSpeedMps: this.aiTrain.speedMps,
+          });
+
+          // Resolve geometric separation cleanly so coaches never overlap
+          this.physics.frontPosM = contactPosM - dirSign * 0.35;
+          this.physics.rearPosM = this.physics.frontPosM - dirSign * rakeLen;
+
+          // Apply momentum-conserved post-impact velocities to both trains
+          this.physics.speedMps = impact.playerPostSpeedMps;
+          this.physics.signedVelocityMps = impact.playerPostSpeedMps * dirSign;
+          this.physics.riderSwayVel += -dirSign * (0.9 + Math.min(2.6, impact.impactSpeedKmh * 0.1));
+
+          this.aiTrain.speedMps = impact.aiPostSpeedMps;
+          this.aiTrain.stoppedAtStationId = null;
+          this.aiTrain.impactHoldS = 14.0;
+          this.aiTrain.joltVelMps = dirSign * Math.min(4.2, 0.9 + impact.impactSpeedKmh * 0.14);
+
+          // Automatically drop power & trigger emergency brake on player rake
+          this.controls.powerNotch = 0;
+          this.controls.emergencyBrake = true;
+          this.controls.brakeTarget = 1.0;
+
+          // Visual feedback intensity
+          this.lastCollisionContactPosM = contactPosM;
+          this.cameraShake = Math.min(1.4, 0.45 + impact.impactSpeedKmh * 0.035);
+          this.cabPitchVel = impact.cabPitchRad * 9.5;
+          this.impactFlash = impact.severity === 'minor' ? 0.35 : 0.72;
+          this.collisionCooldownS = 1.4;
+
+          this.activeCollision = {
+            impactSpeedKmh: impact.impactSpeedKmh,
+            energyMj: impact.energyMj,
+            peakForceMn: impact.peakForceMn,
+            bufferCompressionM: impact.bufferCompressionM,
+            severity: impact.severity,
+            damageSummary: impact.damageSummary,
+            contactPosM,
+            aiShoveSpeedKmh: impact.aiPostSpeedMps * 3.6,
+            afterSpadSignalId: this.spadSignals[this.spadSignals.length - 1],
+          };
+
+          this.penalties.push({
+            timeS: this.elapsedS,
+            stationName: 'Track Block',
+            reason: `${impact.severity.toUpperCase()} impact (${impact.impactSpeedKmh.toFixed(1)} km/h, ${impact.energyMj.toFixed(2)} MJ)`,
+            points: impact.scorePenalty,
+          });
+
+          this.eventQueue.push({
+            type: 'collision',
+            intensity: Math.min(1, impact.impactSpeedKmh / 24),
+            message: `${impact.severity === 'minor' ? 'Buffer bump' : 'COLLISION'}! ${impact.impactSpeedKmh.toFixed(1)} km/h • ${impact.energyMj.toFixed(2)} MJ`,
+          });
+
+          if (impact.endsJourney) {
+            this.slowMoTimerS = 1.05;
+            this.pendingCrashReportTimerS = 1.35;
+            this.pendingCrashMessage = impact.damageSummary;
+          }
+        }
+      }
     }
 
     // Track overspeed penalty (spec §13: -5)

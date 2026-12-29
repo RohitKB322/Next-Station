@@ -479,51 +479,68 @@ function bakeWheelTexture(): Texture {
 }
 
 function bakeTrackBedTexture(): Texture {
+  // Exact 13m-friendly repeating width? Keep 512px (~10.67m) high-contrast granite + bold concrete sleepers
+  // so track motion reads unmistakably even at low speeds!
   const W = 512;
-  const H = 96;
+  const H = 104;
   const [canvas, ctx] = makeCanvas(W, H);
   const rand = mulberry32(404);
 
-  // Ballast gravel bed
+  // Rich crushed granite ballast embankment
   const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#5a554e');
-  g.addColorStop(0.28, '#4a4540');
-  g.addColorStop(0.75, '#3b3733');
-  g.addColorStop(1, '#2a2724');
+  g.addColorStop(0, '#5f5951');
+  g.addColorStop(0.24, '#4c463f');
+  g.addColorStop(0.72, '#3a3530');
+  g.addColorStop(1, '#262320');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
 
-  // Crushed granite ballast stones
-  const stones = ['#6e6961', '#544f49', '#7b746a', '#3d3935', '#655f57'];
-  for (let i = 0; i < 620; i += 1) {
+  // Distinct high-contrast crushed granite ballast stones
+  const stones = ['#7a7369', '#575149', '#8a8275', '#34302b', '#6d665c', '#454039'];
+  for (let i = 0; i < 820; i += 1) {
     ctx.fillStyle = stones[Math.floor(rand() * stones.length)];
     const x = rand() * W;
-    const y = 8 + rand() * (H - 12);
-    ctx.fillRect(x, y, 2 + rand() * 5, 2 + rand() * 4);
+    const y = 10 + rand() * (H - 14);
+    ctx.fillRect(x, y, 3 + rand() * 6, 2 + rand() * 5);
   }
 
-  // Concrete PSC sleepers every 32 px (~0.66m spacing)
+  // Concrete PSC sleepers every 32 px (~0.66m spacing) with crisp highlight + shadow edges
   for (let x = 0; x < W; x += 32) {
-    ctx.fillStyle = '#757068';
-    ctx.fillRect(x + 6, 4, 15, 16);
-    ctx.fillStyle = '#534f48';
-    ctx.fillRect(x + 6, 15, 15, 5);
+    ctx.fillStyle = '#8b847a';
+    ctx.fillRect(x + 5, 5, 16, 11);
+    ctx.fillStyle = '#625c54';
+    ctx.fillRect(x + 5, 14, 16, 7);
+    ctx.fillStyle = '#23201d';
+    ctx.fillRect(x + 21, 5, 3, 16);
     // Pandrol clip shadow
-    ctx.fillStyle = '#2d2926';
-    ctx.fillRect(x + 9, 2, 9, 4);
+    ctx.fillStyle = '#25211e';
+    ctx.fillRect(x + 9, 2, 8, 5);
   }
 
-  // Rail foot shadow, rust web, and glinting machined steel head
-  ctx.fillStyle = '#221f1c';
+  // Subtle horizontal gravel ridge shadow for parallax speed cue
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.fillRect(0, 28, W, 3);
+  ctx.fillStyle = 'rgba(255,248,236,0.08)';
+  ctx.fillRect(0, 31, W, 2);
+
+  // Rail foot shadow, oxidized rust web, and gleaming machined steel railhead
+  ctx.fillStyle = '#1e1b18';
   ctx.fillRect(0, 6, W, 6);
-  ctx.fillStyle = '#5c4134';
+  ctx.fillStyle = '#664636';
   ctx.fillRect(0, 3, W, 4);
   const railGrad = ctx.createLinearGradient(0, 0, 0, 4);
-  railGrad.addColorStop(0, '#eef2f7');
-  railGrad.addColorStop(0.6, '#b7bec9');
+  railGrad.addColorStop(0, '#f4f7fc');
+  railGrad.addColorStop(0.55, '#c2c9d4');
   railGrad.addColorStop(1, '#6f6b67');
   ctx.fillStyle = railGrad;
   ctx.fillRect(0, 0, W, 4);
+
+  // Periodic bright rail-joint fishplate seam on tile boundary
+  ctx.fillStyle = '#32363c';
+  ctx.fillRect(0, 1, 12, 7);
+  ctx.fillStyle = '#9aa1ab';
+  ctx.fillRect(2, 2, 2, 3);
+  ctx.fillRect(8, 2, 2, 3);
 
   return textureFromCanvas(canvas);
 }

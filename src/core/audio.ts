@@ -252,6 +252,42 @@ export class SoundEngine {
     osc.stop(now + 0.2);
   }
 
+  public playCollisionCrunch(intensity = 0.7): void {
+    if (!this.unlocked || !this.ctx || !this.masterGain || !this.noiseBuffer || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const clamped = Math.max(0.25, Math.min(1, intensity));
+
+    // Heavy low metallic thud
+    const sub = this.ctx.createOscillator();
+    sub.type = 'sawtooth';
+    sub.frequency.setValueAtTime(92, now);
+    sub.frequency.exponentialRampToValueAtTime(28, now + 0.38);
+    const subGain = this.ctx.createGain();
+    subGain.gain.setValueAtTime(0.28 * clamped, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    sub.connect(subGain);
+    subGain.connect(this.masterGain);
+    sub.start(now);
+    sub.stop(now + 0.45);
+
+    // Screeching crunch noise burst
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const flt = this.ctx.createBiquadFilter();
+    flt.type = 'bandpass';
+    flt.frequency.setValueAtTime(620, now);
+    flt.frequency.exponentialRampToValueAtTime(240, now + 0.55);
+    flt.Q.value = 1.4;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.32 * clamped, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+    src.connect(flt);
+    flt.connect(g);
+    g.connect(this.masterGain);
+    src.start(now);
+    src.stop(now + 0.7);
+  }
+
   public destroy(): void {
     if (this.ctx) {
       void this.ctx.close();

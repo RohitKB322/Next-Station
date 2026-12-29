@@ -191,11 +191,14 @@ export class WorldRenderer {
   private midTreesContainer = new Container();
   private weatherLayer = new Graphics();
   private ambientOverlay = new Graphics();
+  private impactFlashOverlay = new Graphics();
 
   // World-space layers (strictly one world scale: 48 px = 1 m)
   private worldRoot = new Container();
   private groundApron = new Graphics();
+  private farTrackBedTile!: TilingSprite;
   private trackBedTile!: TilingSprite;
+  private boundaryWallContainer = new Container();
   private catenaryGraphics = new Graphics();
   private oheBackContainer = new Container();
   private farPlatformsContainer = new Container();
@@ -206,6 +209,12 @@ export class WorldRenderer {
   private overbridgesContainer = new Container();
   private fgPolesContainer = new Container();
   private sparksContainer = new Container();
+  private crashDustContainer = new Container();
+
+  private readonly farParallaxPeriod = 1600;
+  private readonly midParallaxPeriod = 1800;
+  private lastContactTriggered: number | null = null;
+  private crashDustPool: { g: Graphics; vx: number; vy: number; life: number; maxLife: number }[] = [];
 
   private playerCoaches: CoachVisual[] = [];
   private aiCoaches: CoachVisual[] = [];
@@ -262,22 +271,34 @@ export class WorldRenderer {
     this.app.stage.addChild(this.worldRoot);
     this.app.stage.addChild(this.ambientOverlay);
     this.app.stage.addChild(this.weatherLayer);
+    this.app.stage.addChild(this.impactFlashOverlay);
 
     // World root children (back to front)
+    this.worldRoot.addChild(this.boundaryWallContainer);
     this.worldRoot.addChild(this.oheBackContainer);
     this.worldRoot.addChild(this.catenaryGraphics);
     this.worldRoot.addChild(this.farPlatformsContainer);
     this.worldRoot.addChild(this.crowd.farContainer);
+    this.farTrackBedTile = new TilingSprite({
+      texture: this.assets.trackBed,
+      width: 4000,
+      height: 24,
+    });
+    this.farTrackBedTile.y = -18;
+    this.farTrackBedTile.tint = 0x7a818c;
+    this.farTrackBedTile.alpha = 0.72;
     this.trackBedTile = new TilingSprite({
       texture: this.assets.trackBed,
       width: 4000,
-      height: 96,
+      height: 104,
     });
     this.trackBedTile.y = 0;
     this.worldRoot.addChild(this.groundApron);
+    this.worldRoot.addChild(this.farTrackBedTile);
     this.worldRoot.addChild(this.trackBedTile);
     this.worldRoot.addChild(this.aiTrainContainer);
     this.worldRoot.addChild(this.playerTrainContainer);
+    this.worldRoot.addChild(this.crashDustContainer);
     this.worldRoot.addChild(this.sparksContainer);
     this.worldRoot.addChild(this.signalsContainer);
     this.worldRoot.addChild(this.nearPlatformsContainer);
@@ -286,6 +307,7 @@ export class WorldRenderer {
     this.worldRoot.addChild(this.fgPolesContainer);
 
     this.buildClouds();
+    this.buildTracksideEnvironment();
     this.buildOheInfrastructure();
     this.buildStations(sim);
     this.buildOverbridges();
@@ -293,6 +315,7 @@ export class WorldRenderer {
     this.buildSignals(sim);
     this.buildForegroundFurniture();
     this.buildSparkPool();
+    this.buildCrashDustPool();
     this.buildRainPool();
 
     this.rebuildBackdrop(sim.config.timeOfDay, sim.config.weather);
@@ -370,70 +393,98 @@ export class WorldRenderer {
     this.skyLayer.circle(sunX, sunY, 64).fill({ color: pal.sunColor, alpha: pal.sunAlpha * 0.25 });
     this.skyLayer.circle(sunX, sunY, 30).fill({ color: pal.sunColor, alpha: pal.sunAlpha * 0.85 });
 
-    // 2. Far skyline (tileable wide strip with Marine Drive Art Deco & South Mumbai towers)
+    // 2. Far skyline (STRICTLY SEAMLESS PERIODIC TILE stamped identically across viewport)
     this.farSkylineLayer.clear();
-    const randFar = mulberry32(901);
+    const farPeriod = this.farParallaxPeriod;
     const farBaseY = this.railHeadScreenY - 12;
-    const farSpan = Math.max(3600, this.width + 2200);
-    for (let x = 0; x < farSpan; ) {
-      const w = 44 + Math.floor(randFar() * 88);
-      const h = 75 + Math.floor(randFar() * 215);
-      this.farSkylineLayer.rect(x, farBaseY - h, w - 4, h + 120).fill(pal.farCity);
-      if (randFar() > 0.55) {
-        // Stepped tower crown
-        this.farSkylineLayer.rect(x + 10, farBaseY - h - 18, w - 24, 18).fill(pal.farCity);
+    const farCopies = Math.ceil((this.width + farPeriod) / farPeriod) + 1;
+    const farSpecs: { x: number; w: number; h: number; crown: boolean }[] = [];
+    const randFar = mulberry32(901);
+    for (let x = 0; x < farPeriod; ) {
+      const w = 48 + Math.floor(randFar() * 88);
+      const actualW = Math.min(w, farPeriod - x);
+      const h = 70 + Math.floor(randFar() * 190);
+      farSpecs.push({ x, w: actualW, h, crown: randFar() > 0.55 && actualW > 42 });
+      x += actualW;
+    }
+    for (let copy = 0; copy < farCopies; copy += 1) {
+      const ox = copy * farPeriod;
+      for (const b of farSpecs) {
+        this.farSkylineLayer.rect(ox + b.x, farBaseY - b.h, b.w - 3, b.h + 160).fill(pal.farCity);
+        if (b.crown) {
+          this.farSkylineLayer.rect(ox + b.x + 10, farBaseY - b.h - 18, b.w - 23, 18).fill(pal.farCity);
+        }
       }
-      x += w;
     }
 
-    // 3. Mid city buildings (Mumbai heritage, pastel Art Deco, chawls, water tanks, balconies)
+    // 3. Mid city buildings (STRICTLY SEAMLESS PERIODIC TILE — zero wrap popping ever!)
     this.midBuildingsLayer.clear();
     this.midTreesContainer.removeChildren();
-    const randMid = mulberry32(2026);
+    const midPeriod = this.midParallaxPeriod;
     const midBaseY = this.railHeadScreenY + 8;
-    const midSpan = Math.max(4200, this.width + 2600);
+    const midCopies = Math.ceil((this.width + midPeriod) / midPeriod) + 1;
     const decoColors = timeOfDay === 'late_night'
       ? [0x1b2333, 0x202838, 0x181f2e, 0x242938]
       : [0x6e6059, 0x7c6a5c, 0x5c6670, 0x807268, 0x625a64];
 
-    for (let x = 0; x < midSpan; ) {
-      const w = 108 + Math.floor(randMid() * 130);
-      const h = 115 + Math.floor(randMid() * 185);
+    interface MidBldgSpec {
+      x: number;
+      w: number;
+      h: number;
+      col: number;
+      tank: boolean;
+      windows: { rx: number; ry: number; lit: boolean }[];
+      tree: { isPalm: boolean; s: number } | null;
+    }
+    const midSpecs: MidBldgSpec[] = [];
+    const randMid = mulberry32(2026);
+    for (let x = 0; x < midPeriod; ) {
+      const rawW = 112 + Math.floor(randMid() * 124);
+      const w = midPeriod - x < 140 ? midPeriod - x : rawW;
+      const maxH = Math.min(240, Math.max(95, this.height * 0.42));
+      const h = 88 + Math.floor(randMid() * (maxH - 88));
       const col = decoColors[Math.floor(randMid() * decoColors.length)];
-      this.midBuildingsLayer.rect(x, midBaseY - h, w - 12, h + 120).fill(col);
-      // Roof parapet cornice
-      this.midBuildingsLayer.rect(x - 2, midBaseY - h - 6, w - 8, 8).fill(pal.midCity);
-      // Iconic rooftop syntax water tank
-      if (randMid() > 0.55) {
-        this.midBuildingsLayer.rect(x + 22, midBaseY - h - 22, 18, 16).fill(0x2d323a);
-      }
-      // Subtle balcony / window grid
+      const tank = randMid() > 0.55;
       const cols = Math.max(2, Math.floor((w - 28) / 24));
-      const rows = Math.max(2, Math.floor((h - 32) / 28));
+      const rows = Math.max(2, Math.floor((h - 30) / 26));
+      const windows: { rx: number; ry: number; lit: boolean }[] = [];
       for (let r = 0; r < rows; r += 1) {
         for (let c = 0; c < cols; c += 1) {
-          const lit = pal.lightsOn && randMid() > 0.52;
-          const wx = x + 14 + c * 22;
-          const wy = midBaseY - h + 20 + r * 26;
-          this.midBuildingsLayer
-            .rect(wx, wy, 12, 15)
-            .fill({ color: lit ? pal.midCityLit : 0x222933, alpha: lit ? 0.78 : 0.45 });
+          windows.push({
+            rx: 14 + c * 22,
+            ry: 18 + r * 24,
+            lit: pal.lightsOn && randMid() > 0.52,
+          });
         }
       }
-
-      // Place Mumbai palm & banyan silhouettes cleanly between buildings
-      if (randMid() > 0.35) {
-        const treeTex = randMid() > 0.45 ? this.assets.treePalm : this.assets.treeBanyan;
-        const tree = new Sprite(treeTex);
-        tree.anchor.set(0.5, 1.0);
-        const s = 0.72 + randMid() * 0.25;
-        tree.scale.set(s, s);
-        tree.x = x + w - 8;
-        tree.y = midBaseY + 12;
-        tree.alpha = timeOfDay === 'late_night' ? 0.65 : 0.92;
-        this.midTreesContainer.addChild(tree);
-      }
+      const tree = randMid() > 0.35 ? { isPalm: randMid() > 0.45, s: 0.65 + randMid() * 0.22 } : null;
+      midSpecs.push({ x, w, h, col, tank, windows, tree });
       x += w;
+    }
+
+    for (let copy = 0; copy < midCopies; copy += 1) {
+      const ox = copy * midPeriod;
+      for (const b of midSpecs) {
+        this.midBuildingsLayer.rect(ox + b.x, midBaseY - b.h, b.w - 10, b.h + 160).fill(b.col);
+        this.midBuildingsLayer.rect(ox + b.x - 2, midBaseY - b.h - 6, b.w - 6, 8).fill(pal.midCity);
+        if (b.tank && b.w > 70) {
+          this.midBuildingsLayer.rect(ox + b.x + 22, midBaseY - b.h - 22, 18, 16).fill(0x2d323a);
+        }
+        for (const win of b.windows) {
+          this.midBuildingsLayer
+            .rect(ox + b.x + win.rx, midBaseY - b.h + win.ry, 12, 14)
+            .fill({ color: win.lit ? pal.midCityLit : 0x222933, alpha: win.lit ? 0.78 : 0.45 });
+        }
+        if (b.tree) {
+          const tree = new Sprite(b.tree.isPalm ? this.assets.treePalm : this.assets.treeBanyan);
+          tree.anchor.set(0.5, 1.0);
+          tree.scale.set(b.tree.s, b.tree.s);
+          tree.x = ox + b.x + b.w - 6;
+          tree.y = midBaseY + 12;
+          tree.alpha = timeOfDay === 'late_night' ? 0.65 : 0.92;
+          this.midTreesContainer.addChild(tree);
+        }
+      }
     }
 
     // 4. Subtle atmospheric/time-of-day tint overlay
@@ -444,6 +495,30 @@ export class WorldRenderer {
     if (pal.fogAlpha > 0) {
       this.ambientOverlay.rect(0, this.height * 0.42, this.width, this.height * 0.58).fill({ color: 0xd8dfe6, alpha: pal.fogAlpha });
     }
+  }
+
+  private buildTracksideEnvironment(): void {
+    const worldPx = STAGE1_SECTION.world_length_m * PX_PER_M;
+    const g = new Graphics();
+    // Continuous low concrete railway boundary wall & drainage channel along the entire line
+    g.rect(-400, -52, worldPx + 800, 52).fill(0x55524c);
+    g.rect(-400, -56, worldPx + 800, 5).fill(0x7d796f);
+    // Vertical precast wall pillars, occasional trackside relay boxes & lush bushes
+    const rand = mulberry32(5050);
+    for (let x = -200; x < worldPx + 400; x += 280) {
+      g.rect(x, -56, 8, 56).fill(0x3f3c37);
+      if (rand() > 0.62) {
+        const r = 18 + rand() * 14;
+        g.circle(x + 95, -46, r).fill(rand() > 0.4 ? 0x2d4e34 : 0x3b6340);
+        g.circle(x + 118, -42, r * 0.84).fill(0x355a3b);
+      }
+      if (rand() > 0.84) {
+        g.rect(x + 170, -72, 34, 66).fill(0xb8bcc2);
+        g.rect(x + 170, -76, 34, 6).fill(0x3c434d);
+        g.rect(x + 185, -58, 4, 20).fill(0x6b727d);
+      }
+    }
+    this.boundaryWallContainer.addChild(g);
   }
 
   private buildOheInfrastructure(): void {
@@ -674,13 +749,25 @@ export class WorldRenderer {
       sLabel.y = platY - 208;
       farSt.addChild(sLabel);
 
+      // Sloped concrete platform END RAMPS + yellow/black safety railings for smooth transitions!
+      const ramps = new Graphics();
+      // Left approach ramp
+      ramps.moveTo(startX - 240, 0).lineTo(startX, platY).lineTo(startX, 20).lineTo(startX - 240, 20).closePath().fill(0x5c5851);
+      ramps.moveTo(startX - 240, -2).lineTo(startX, platY - 2).stroke({ width: 5, color: 0xe7b932 });
+      // Right departure ramp
+      ramps.moveTo(startX + lenPx, platY).lineTo(startX + lenPx + 240, 0).lineTo(startX + lenPx + 240, 20).lineTo(startX + lenPx, 20).closePath().fill(0x5c5851);
+      ramps.moveTo(startX + lenPx, platY - 2).lineTo(startX + lenPx + 240, -2).stroke({ width: 5, color: 0xe7b932 });
+      farSt.addChild(ramps);
+
       this.farPlatformsContainer.addChild(farSt);
 
-      // NEAR PLATFORM (CUT AWAY strictly per spec §7.2: edge + yellow line + low furniture only)
+      // NEAR PLATFORM (CUT AWAY strictly per spec §7.2: edge + yellow line + sloped end ramps)
       if (st.platforms[0]?.side === 'both') {
         const nearSt = new Graphics();
+        nearSt.moveTo(startX - 180, 96).lineTo(startX, 34).lineTo(startX, 126).lineTo(startX - 180, 126).closePath().fill(0x4b4741);
         nearSt.rect(startX, 34, lenPx, 10).fill(0xe7b932);
         nearSt.rect(startX, 44, lenPx, 82).fill(0x4b4741);
+        nearSt.moveTo(startX + lenPx, 34).lineTo(startX + lenPx + 180, 96).lineTo(startX + lenPx + 180, 126).lineTo(startX + lenPx, 126).closePath().fill(0x4b4741);
         for (let x = startX; x < startX + lenPx; x += 64) {
           nearSt.rect(x, 38, 32, 6).fill(0xd6d2c8);
         }
@@ -756,6 +843,25 @@ export class WorldRenderer {
     }
     container.addChild(shell);
 
+    // Inter-coach rubber gangway bellows & coupler so the 12-car rake reads as one articulated train
+    if (coachDef.cab_end !== 'front') {
+      const gangway = new Graphics();
+      gangway.rect(W / 2 - 4, -172, 24, 134).fill(0x23262c);
+      gangway.rect(W / 2 - 2, -168, 20, 126).stroke({ width: 2, color: 0x383d46 });
+      // Hydraulic coupler bar underneath
+      gangway.rect(W / 2 - 4, -44, 28, 12).fill(0x3a3e46);
+      container.addChild(gangway);
+    }
+
+    // Rear red tail marker lamp on AI train so players immediately spot a train ahead!
+    if (isAi && coachDef.cab_end === 'back') {
+      const tailLamp = new Graphics();
+      tailLamp.circle(-W / 2 + 4, -88, 22).fill({ color: 0xff3b3b, alpha: 0.25 });
+      tailLamp.circle(-W / 2 + 4, -88, 10).fill({ color: 0xff3b3b, alpha: 0.85 });
+      tailLamp.circle(-W / 2 + 4, -88, 4.5).fill({ color: 0xffd6d6, alpha: 1.0 });
+      container.addChild(tailLamp);
+    }
+
     // 4. Articulated diamond/single-arm Pantograph reaching the 25 kV OHE wire!
     let pantoGraphics: Graphics | null = null;
     if (coachDef.has_pantograph) {
@@ -797,18 +903,24 @@ export class WorldRenderer {
       headlightGlow.circle(endX, -88, 8).fill({ color: 0xffffff, alpha: 0.95 });
       container.addChild(headlightGlow);
 
+      // Dedicated dark LED housing box neatly placed inside cab nose (zero side-window overlap!)
+      const ledBox = new Graphics();
+      ledBox.roundRect(endX - dir * 56 - 24, -162, 48, 18, 3).fill(0x11151b);
+      ledBox.roundRect(endX - dir * 56 - 24, -162, 48, 18, 3).stroke({ width: 1.5, color: 0x38404d });
+      container.addChild(ledBox);
+
       destText = new Text({
         text: destLabel,
         style: new TextStyle({
           fontFamily: 'ui-monospace, monospace',
-          fontSize: 13,
+          fontSize: 10.5,
           fontWeight: '800',
-          fill: 0xffb338,
+          fill: 0xffbe3d,
         }),
       });
       destText.anchor.set(0.5);
       destText.x = endX - dir * 56;
-      destText.y = -132;
+      destText.y = -153;
       container.addChild(destText);
     }
 
@@ -1001,6 +1113,34 @@ export class WorldRenderer {
     }
   }
 
+  private buildCrashDustPool(): void {
+    for (let i = 0; i < 28; i += 1) {
+      const g = new Graphics();
+      g.circle(0, 0, 14 + (i % 4) * 5).fill({ color: 0xbcb6ac, alpha: 0.55 });
+      g.visible = false;
+      this.crashDustContainer.addChild(g);
+      this.crashDustPool.push({ g, vx: 0, vy: 0, life: 0, maxLife: 0.9 });
+    }
+  }
+
+  private spawnCollisionBurst(contactX: number): void {
+    // Sparks explosion
+    for (let i = 0; i < 28; i += 1) {
+      this.spawnSpark(contactX, -88 + (Math.random() - 0.5) * 32);
+    }
+    // Billowing concrete/dust puff cloud
+    for (const d of this.crashDustPool) {
+      d.life = 0.65 + Math.random() * 0.55;
+      d.maxLife = d.life;
+      d.g.x = contactX + (Math.random() - 0.5) * 44;
+      d.g.y = -40 - Math.random() * 90;
+      d.vx = (Math.random() - 0.5) * 140;
+      d.vy = -30 - Math.random() * 110;
+      d.g.scale.set(0.7 + Math.random() * 0.6);
+      d.g.visible = true;
+    }
+  }
+
   private buildRainPool(): void {
     const rand = mulberry32(888);
     for (let i = 0; i < 160; i += 1) {
@@ -1033,15 +1173,15 @@ export class WorldRenderer {
     this.height = Math.max(240, height);
     this.app.renderer.resize(this.width, this.height);
 
-    // Compute ONE uniform world scale so the full train + OHE wires + station roof read clearly
-    // on both desktop monitors and mobile landscape/portrait screens!
-    const targetMetersVisibleVertically = this.width < 700 ? 11.2 : 12.6;
+    // Compute ONE uniform world scale tailored cleanly for Desktop, Portrait Phone, AND Landscape Phone!
+    const isShortLandscape = this.height <= 500;
+    const targetMetersVisibleVertically = isShortLandscape ? 9.8 : this.width < 700 ? 11.2 : 12.2;
     const rawScale = this.height / (targetMetersVisibleVertically * PX_PER_M);
     this.worldScale = Math.max(0.32, Math.min(0.68, rawScale));
     this.worldRoot.scale.set(this.worldScale, this.worldScale);
 
-    // Position railhead slightly below screen vertical center to leave room for OHE & cab HUD
-    this.railHeadScreenY = Math.round(this.height * (this.width < 700 ? 0.65 : 0.72));
+    // Position railhead cleanly above bottom cab console (extra clearance on short landscape phones!)
+    this.railHeadScreenY = Math.round(this.height * (isShortLandscape ? 0.68 : this.width < 700 ? 0.66 : 0.72));
     this.worldRoot.y = this.railHeadScreenY;
 
     // Solid embankment ground apron under the ballast so mid-city buildings never show beneath rails
@@ -1070,13 +1210,36 @@ export class WorldRenderer {
     // so the front coach, interior riders, pantograph sparks AND forward signals are always visible!
     const dirSign = sim.getDirectionSign();
     const targetCamX = sim.physics.frontPosM * PX_PER_M;
-    this.cameraX += (targetCamX - this.cameraX) * (1 - Math.exp(-dt * 10));
+    this.cameraX += (targetCamX - this.cameraX) * (1 - Math.exp(-dt * 12));
 
     const speedRatio = Math.min(1, sim.physics.speedMps / 25);
     const cabAnchorFrac = dirSign > 0
-      ? 0.56 - speedRatio * 0.11
-      : 0.44 + speedRatio * 0.11;
-    this.worldRoot.x = this.width * cabAnchorFrac - this.cameraX * this.worldScale;
+      ? 0.56 - speedRatio * 0.1
+      : 0.44 + speedRatio * 0.1;
+
+    // Subtle damped camera shake during SPAD warning or train-to-train collision!
+    const shakeAmt = sim.cameraShake * 18;
+    const shakeX = shakeAmt > 0.2 ? (Math.sin(this.animTimeS * 68) * shakeAmt) : 0;
+    const shakeY = shakeAmt > 0.2 ? (Math.cos(this.animTimeS * 54) * shakeAmt * 0.7) : 0;
+
+    this.worldRoot.x = this.width * cabAnchorFrac - this.cameraX * this.worldScale + shakeX;
+    this.worldRoot.y = this.railHeadScreenY + shakeY;
+
+    // Trigger burst VFX on fresh collision contact
+    if (sim.lastCollisionContactPosM !== null && sim.lastCollisionContactPosM !== this.lastContactTriggered) {
+      this.lastContactTriggered = sim.lastCollisionContactPosM;
+      this.spawnCollisionBurst(sim.lastCollisionContactPosM * PX_PER_M);
+    } else if (sim.lastCollisionContactPosM === null) {
+      this.lastContactTriggered = null;
+    }
+
+    // Impact flash overlay
+    this.impactFlashOverlay.clear();
+    if (sim.impactFlash > 0.01) {
+      this.impactFlashOverlay
+        .rect(0, 0, this.width, this.height)
+        .fill({ color: 0xffd2a8, alpha: sim.impactFlash * 0.36 });
+    }
 
     // Visible world bounds for strict frustum culling
     const viewLeftPx = -this.worldRoot.x / this.worldScale;
@@ -1084,30 +1247,37 @@ export class WorldRenderer {
     const viewW = viewRightPx - viewLeftPx;
 
     // Keep ground apron covering full viewport seamlessly
-    this.groundApron.x = viewLeftPx - 200;
+    this.groundApron.x = viewLeftPx - 400;
 
-    // Scroll parallax clouds & skyline
+    // Scroll clouds & SEAMLESS periodic skyline (exact tile period modulo -> ZERO pop/teleport!)
     for (const c of this.clouds) {
       c.x -= c.speed * dt;
       if (c.x < -260) c.x = this.width + 260;
       c.g.x = c.x;
     }
-    this.farSkylineLayer.x = -(((this.cameraX * 0.03) % 1300) + 1300) % 1300;
-    this.midBuildingsLayer.x = -(((this.cameraX * 0.12) % 1600) + 1600) % 1600;
+    this.farSkylineLayer.x = -(((this.cameraX * 0.04) % this.farParallaxPeriod) + this.farParallaxPeriod) % this.farParallaxPeriod;
+    this.midBuildingsLayer.x = -(((this.cameraX * 0.14) % this.midParallaxPeriod) + this.midParallaxPeriod) % this.midParallaxPeriod;
     this.midTreesContainer.x = this.midBuildingsLayer.x;
 
-    // Tile track bed across visible viewport
-    this.trackBedTile.x = viewLeftPx - 256;
-    this.trackBedTile.width = viewW + 512;
+    // TRUE 1:1 WORLD-LOCKED TRACK BED & SLEEPERS SCROLLING (fixes frozen track bug!)
+    const trackLeftPx = Math.floor(viewLeftPx) - 384;
+    const trackWidthPx = Math.ceil(viewW) + 768;
+    this.trackBedTile.x = trackLeftPx;
+    this.trackBedTile.width = trackWidthPx;
+    this.trackBedTile.tilePosition.x = -trackLeftPx;
 
-    // Cull OHE masts
+    this.farTrackBedTile.x = trackLeftPx;
+    this.farTrackBedTile.width = trackWidthPx;
+    this.farTrackBedTile.tilePosition.x = -trackLeftPx * 0.96;
+
+    // Cull OHE masts with generous margin so nothing pops at screen edge
     for (const mast of this.oheMasts) {
-      mast.visible = mast.x >= viewLeftPx - 120 && mast.x <= viewRightPx + 120;
+      mast.visible = mast.x >= viewLeftPx - 720 && mast.x <= viewRightPx + 720;
     }
 
-    // Cull foreground speed/km boards
+    // Cull foreground speed/km boards with generous margin
     for (const post of this.fgPosts) {
-      post.visible = post.x >= viewLeftPx - 120 && post.x <= viewRightPx + 120;
+      post.visible = post.x >= viewLeftPx - 720 && post.x <= viewRightPx + 720;
     }
 
     // Spin ceiling fans under platform roofs
@@ -1116,12 +1286,12 @@ export class WorldRenderer {
       fan.scale.x = fanScale;
     }
 
-    // Update signals & cull
+    // Update signals & cull with generous margin
     for (let i = 0; i < this.signalVisuals.length; i += 1) {
       const sv = this.signalVisuals[i];
       const st = sim.signals[i];
       if (!st) continue;
-      const vis = sv.container.x >= viewLeftPx - 140 && sv.container.x <= viewRightPx + 140;
+      const vis = sv.container.x >= viewLeftPx - 720 && sv.container.x <= viewRightPx + 720;
       sv.container.visible = vis;
       if (vis) {
         this.paintSignalLenses(sv, st.aspect);
@@ -1151,6 +1321,8 @@ export class WorldRenderer {
 
       cv.container.x = cCenterPx;
       cv.container.y = 0;
+      const isLeadingCoach = (i === this.playerCoaches.length - 1 && showHeadlightDown) || (i === 0 && !showHeadlightDown);
+      cv.container.rotation = isLeadingCoach ? sim.cabPitchRad * dirSign : 0;
       cv.shell.y = -24 + bouncePx;
       cv.bogieLeft.y = -27 + bouncePx * 0.45;
       cv.bogieRight.y = -27 + bouncePx * 0.45;
@@ -1178,14 +1350,14 @@ export class WorldRenderer {
       }
     }
 
-    // Update AI train ahead
+    // Update AI train ahead (includes post-impact longitudinal jolt oscillation!)
     if (sim.aiTrain.active) {
       this.aiTrainContainer.visible = true;
-      const aiMinPx = Math.min(sim.aiTrain.frontPosM, sim.aiTrain.rearPosM) * PX_PER_M;
+      const aiMinPx = (Math.min(sim.aiTrain.frontPosM, sim.aiTrain.rearPosM) + sim.aiTrain.joltOffsetM) * PX_PER_M;
       for (let i = 0; i < this.aiCoaches.length; i += 1) {
         const cv = this.aiCoaches[i];
         const cCenterPx = aiMinPx + i * coachStepPx + coachHalfPx;
-        const vis = cCenterPx + coachHalfPx >= viewLeftPx - 140 && cCenterPx - coachHalfPx <= viewRightPx + 140;
+        const vis = cCenterPx + coachHalfPx >= viewLeftPx - 420 && cCenterPx - coachHalfPx <= viewRightPx + 420;
         cv.container.visible = vis;
         if (vis) {
           cv.container.x = cCenterPx;
@@ -1194,6 +1366,23 @@ export class WorldRenderer {
       }
     } else {
       this.aiTrainContainer.visible = false;
+    }
+
+    // Update crash dust particle pool
+    for (const d of this.crashDustPool) {
+      if (d.life <= 0) continue;
+      d.life -= dt;
+      if (d.life <= 0) {
+        d.g.visible = false;
+        continue;
+      }
+      d.g.x += d.vx * dt;
+      d.g.y += d.vy * dt;
+      d.vx *= 0.96;
+      d.vy *= 0.96;
+      const ratio = d.life / d.maxLife;
+      d.g.alpha = ratio * 0.55;
+      d.g.scale.set(0.9 + (1 - ratio) * 1.1);
     }
 
     // Update pooled 350+ commuters (platform + swaying interior riders)
