@@ -1,0 +1,18 @@
+{
+  "id": "CR",
+  "name": {
+    "en": "Central Line",
+    "hi": "सेंट्रल लाइन",
+    "mr": "मध्य मार्ग"
+  },
+  "gauge_mm": 1676,
+  "electrification": "25kV AC",
+  "branches": [
+    { "id": "kasara", "name": { "en": "Kasara", "hi": "कसारा", "mr": "कसारा" }, "file": "central_kasara.json" },
+    { "id": "khopoli", "name": { "en": "Khopoli (via Karjat)", "hi": "खोपोली (कर्जत मार्ग)", "mr": "खोपोली (कर्जत मार्गे)" }, "file": "central_khopoli.json" }
+  ],
+  "trunk_station_count": 26,
+  "fast_all_stop_after_id": "CR_KYN",
+  "verify": true,
+  "notes": "Full Stage 2 Central Line (CSMT to Kalyan trunk + Kasara & Khopoli branches). Real-world km, platform lengths, and signal offsets remain null with verify:true."
+}

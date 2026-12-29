@@ -8,12 +8,10 @@ import {
   EMU_12_RAKE,
   getPlatformBounds,
   getRakeTotalLengthM,
-  getServiceByDirection,
   getSpeedLimitKmh,
   getStopMarkPosM,
-  STAGE1_SECTION,
-  STATION_MAP,
 } from './data';
+import { buildActiveRoute, type ActiveRoute } from './routes';
 import {
   buildJourneyReport,
   createSkippedStopResult,
@@ -64,12 +62,19 @@ export interface StopStatusSnapshot {
 
 export class GameSimulation {
   public readonly rake: RakeData = EMU_12_RAKE;
-  public readonly section: SectionData = STAGE1_SECTION;
+  public route: ActiveRoute;
+  public section: SectionData;
 
   public config: SessionConfig;
   public service: ServiceDefinition;
   public phase: GamePhase = 'menu';
   public elapsedS = 0;
+
+  public inTunnel = false;
+  public onBridge = false;
+  public activeCrossingName: string | null = null;
+  public activeBridgeName: string | null = null;
+  public activeTunnelName: string | null = null;
 
   public controls: ControlInput = {
     powerNotch: 0,
@@ -127,7 +132,14 @@ export class GameSimulation {
 
   constructor(initialConfig: SessionConfig) {
     this.config = { ...initialConfig };
-    this.service = getServiceByDirection(this.config.direction);
+    this.route = buildActiveRoute({
+      line: this.config.line,
+      branch: this.config.branch,
+      serviceType: this.config.serviceType,
+      direction: this.config.direction,
+    });
+    this.section = this.route.section;
+    this.service = this.route.service;
     this.physics = this.initPhysics();
     this.signals = createSignalStates(this.section, this.config.direction);
     this.aiTrain = createAiTrainState(this.service.ai_train_ahead, this.config.direction, this.rake);
@@ -173,7 +185,7 @@ export class GameSimulation {
 
   private initPhysics(): PhysicsState {
     const originStop = this.service.stops[0];
-    const originStation = STATION_MAP.get(originStop.station_id)!;
+    const originStation = this.route.stationMap.get(originStop.station_id) ?? this.route.stations[0];
     const frontPosM = getStopMarkPosM(originStation, this.rake, this.config.direction);
     const estPax = Math.round(
       this.rake.coaches.reduce((sum, c) => sum + c.capacity * this.getInitialCrowdFactor(), 0)
@@ -197,7 +209,19 @@ export class GameSimulation {
     if (newConfig) {
       this.config = { ...this.config, ...newConfig };
     }
-    this.service = getServiceByDirection(this.config.direction);
+    this.route = buildActiveRoute({
+      line: this.config.line,
+      branch: this.config.branch,
+      serviceType: this.config.serviceType,
+      direction: this.config.direction,
+    });
+    this.section = this.route.section;
+    this.service = this.route.service;
+    this.inTunnel = false;
+    this.onBridge = false;
+    this.activeCrossingName = null;
+    this.activeBridgeName = null;
+    this.activeTunnelName = null;
     this.elapsedS = 0;
     this.eventQueue = [];
     this.stationResults = [];
@@ -320,7 +344,7 @@ export class GameSimulation {
   public getNextStopStatus(): StopStatusSnapshot | null {
     if (this.nextStopIdx >= this.service.stops.length) return null;
     const stop = this.service.stops[this.nextStopIdx];
-    const station = STATION_MAP.get(stop.station_id);
+    const station = this.route.stationMap.get(stop.station_id);
     if (!station) return null;
     const stopMark = getStopMarkPosM(station, this.rake, this.config.direction);
     const distToMarkM = (stopMark - this.physics.frontPosM) * this.getDirectionSign();
@@ -460,7 +484,7 @@ export class GameSimulation {
 
     // Step AI local train ahead & update all 4-aspect signals
     const aiCfg = { ...this.service.ai_train_ahead, enabled: this.config.aiTrainEnabled };
-    stepAiTrain(this.aiTrain, simDt, aiCfg, this.config.direction, this.rake, this.section);
+    stepAiTrain(this.aiTrain, simDt, aiCfg, this.config.direction, this.rake, this.section, this.route.stationMap);
     updateSignalAspects(this.signals, this.aiTrain, this.config.direction, this.section);
 
     // Evaluate Automatic Train Protection (ATP)
@@ -661,6 +685,17 @@ export class GameSimulation {
       this.bellAcked = false;
     }
 
+    // Track section features (creek bridge, Parsik Tunnel on CR fast, Diva level crossing)
+    const midPosM = (this.physics.frontPosM + this.physics.rearPosM) * 0.5;
+    const bridge = this.section.bridges?.find((b) => midPosM >= b.startM && midPosM <= b.endM) ?? null;
+    const tunnel = this.section.tunnels?.find((t) => this.physics.frontPosM >= t.startM && this.physics.rearPosM <= t.endM) ?? null;
+    const crossing = this.section.crossings?.find((c) => Math.abs(this.physics.frontPosM - c.posM) <= c.widthM * 2.5) ?? null;
+    this.onBridge = bridge !== null;
+    this.activeBridgeName = bridge?.name ?? null;
+    this.inTunnel = tunnel !== null;
+    this.activeTunnelName = tunnel?.name ?? null;
+    this.activeCrossingName = crossing?.name ?? null;
+
     // Handle station stop cycle
     this.updateStopCycle(dt);
   }
@@ -670,7 +705,7 @@ export class GameSimulation {
     if (this.nextStopIdx >= this.service.stops.length) return;
 
     const stopDef = this.service.stops[this.nextStopIdx];
-    const station = STATION_MAP.get(stopDef.station_id);
+    const station = this.route.stationMap.get(stopDef.station_id);
     if (!station) return;
 
     const dirSign = this.getDirectionSign();

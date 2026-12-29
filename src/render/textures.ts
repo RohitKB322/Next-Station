@@ -61,9 +61,52 @@ export function mulberry32(seed: number): () => number {
 }
 
 /**
- * Bakes a high-detail orthographic side elevation of a Mumbai suburban EMU coach
- * strictly at 48 px = 1 m (1008 x 192 px).
- * Windows & open doorways are punched transparent so interior riders and cab lights show through!
+ * Helper to draw angled diagonal zebra hatching beside Mumbai EMU doorways
+ * (saffron/orange for First Class, emerald/lime for Ladies — matching real iconic style!).
+ */
+function drawDiagonalDoorBand(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  colA: string,
+  colB: string,
+  leanRight: boolean
+): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x + (leanRight ? 0 : 12), y);
+  ctx.lineTo(x + w + (leanRight ? -10 : 0), y);
+  ctx.lineTo(x + w + (leanRight ? 0 : -12), y + h);
+  ctx.lineTo(x + (leanRight ? 12 : 0), y + h);
+  ctx.closePath();
+  ctx.clip();
+
+  ctx.fillStyle = colA;
+  ctx.fillRect(x - 16, y, w + 32, h);
+
+  ctx.strokeStyle = colB;
+  ctx.lineWidth = 6.5;
+  for (let sx = x - h; sx < x + w + h; sx += 13) {
+    ctx.beginPath();
+    if (leanRight) {
+      ctx.moveTo(sx, y);
+      ctx.lineTo(sx + h * 0.52, y + h);
+    } else {
+      ctx.moveTo(sx + h * 0.52, y);
+      ctx.lineTo(sx, y + h);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/**
+ * Bakes a hyper-detailed orthographic side elevation of a Mumbai suburban EMU coach
+ * inspired directly by real-world EMU livery curves, diagonal door hatching,
+ * paired barred windows, hinged motorman door, cattle-guard, roof horns & weathering.
+ * Strictly 48 px = 1 m (1008 x 193 px). Original branding only (no official logos).
  */
 function bakeCoachShell(
   coachClass: CoachDefinition['class'],
@@ -73,237 +116,279 @@ function bakeCoachShell(
   const W = Math.round(21.0 * PX_PER_M); // 1008
   const H = Math.round(4.02 * PX_PER_M); // 193
   const [canvas, ctx] = makeCanvas(W, H);
+  const rand = mulberry32(coachClass.charCodeAt(0) * 137 + (cabEnd ? 99 : 0));
 
-  // Subtle rounded roof profile & underframe coordinates
   const roofTop = 10;
-  const bodyTop = 28;
+  const bodyTop = 27;
   const bodyBottom = 152;
-  const skirtBottom = 166;
+  const skirtBottom = 165;
+  const waistY = 107;
 
-  // 1. Roof curved sheet metal with corrugations and vents
+  // 1. Curved weathered white-grey steel roof + subtle soot/rain gutter line
   const roofGrad = ctx.createLinearGradient(0, roofTop, 0, bodyTop + 6);
-  roofGrad.addColorStop(0, '#c8ccd2');
-  roofGrad.addColorStop(0.35, '#9ea5ae');
-  roofGrad.addColorStop(0.85, '#6d747e');
-  roofGrad.addColorStop(1, '#4c525b');
+  roofGrad.addColorStop(0, '#c2bfb8');
+  roofGrad.addColorStop(0.28, '#e3dfd8');
+  roofGrad.addColorStop(0.75, '#a8a39b');
+  roofGrad.addColorStop(1, '#6f6a63');
   ctx.fillStyle = roofGrad;
   ctx.beginPath();
-  ctx.moveTo(8, bodyTop + 2);
-  ctx.quadraticCurveTo(22, roofTop, 56, roofTop);
-  ctx.lineTo(W - 56, roofTop);
-  ctx.quadraticCurveTo(W - 22, roofTop, W - 8, bodyTop + 2);
+  ctx.moveTo(4, bodyTop + 2);
+  ctx.quadraticCurveTo(18, roofTop, 46, roofTop);
+  ctx.lineTo(W - 46, roofTop);
+  ctx.quadraticCurveTo(W - 18, roofTop, W - 4, bodyTop + 2);
   ctx.closePath();
   ctx.fill();
 
-  // Roof resistor/AC cowls
-  ctx.fillStyle = '#737a84';
-  const cowlPositions = hasPantographBase ? [130, 310, 690, 845] : [180, 480, 770];
+  // Subtle roof corrugation seams & vent domes
+  ctx.fillStyle = 'rgba(70,64,58,0.22)';
+  for (let rx = 70; rx < W - 70; rx += 64) {
+    ctx.fillRect(rx, roofTop + 1, 2, bodyTop - roofTop - 2);
+  }
+  const cowlPositions = hasPantographBase ? [160, 320, 680, 825] : [180, 480, 770];
   for (const cx of cowlPositions) {
-    ctx.fillRect(cx, roofTop - 6, 42, 8);
-    ctx.fillStyle = '#535963';
-    ctx.fillRect(cx + 3, roofTop - 4, 36, 3);
-    ctx.fillStyle = '#737a84';
+    ctx.fillStyle = '#8b8780';
+    ctx.beginPath();
+    ctx.roundRect(cx, roofTop - 5, 44, 8, 3);
+    ctx.fill();
+    ctx.fillStyle = '#5d5953';
+    ctx.fillRect(cx + 4, roofTop - 3, 36, 3);
+  }
+  // Raised curved roof AC/blower dome behind cab nose (iconic Mumbai EMU silhouette!)
+  if (cabEnd) {
+    const dx = cabEnd === 'front' ? W - 196 : 118;
+    ctx.fillStyle = '#cbc7c0';
+    ctx.beginPath();
+    ctx.roundRect(dx, roofTop - 10, 78, 12, 4);
+    ctx.fill();
+    ctx.fillStyle = '#6f6c66';
+    ctx.fillRect(dx + 8, roofTop - 7, 62, 5);
+    ctx.fillStyle = '#a09c95';
+    ctx.fillRect(dx + 4, roofTop - 11, 70, 2);
   }
   if (hasPantographBase) {
-    ctx.fillStyle = '#595f68';
-    ctx.fillRect(W * 0.5 - 58, roofTop - 7, 116, 10);
-    ctx.fillStyle = '#9aa1aa';
-    ctx.fillRect(W * 0.5 - 48, roofTop - 9, 10, 6);
-    ctx.fillRect(W * 0.5 + 38, roofTop - 9, 10, 6);
-  }
-
-  // 2. Main body shell — original cream & royal purple/maroon Mumbai local livery
-  const bodyGrad = ctx.createLinearGradient(0, bodyTop, 0, bodyBottom);
-  bodyGrad.addColorStop(0, '#eef0ec');
-  bodyGrad.addColorStop(0.18, '#e3e4de');
-  bodyGrad.addColorStop(0.58, '#d6d4cc');
-  bodyGrad.addColorStop(1, '#c3beb4');
-  ctx.fillStyle = bodyGrad;
-  ctx.fillRect(6, bodyTop, W - 12, bodyBottom - bodyTop);
-
-  // Upper royal purple-indigo fascia band
-  const primaryBand = coachClass === 'FIRST' ? '#7a1f36' : '#532d6f';
-  const accentBand = coachClass === 'LADIES' ? '#d96b38' : coachClass === 'FIRST' ? '#c89b3c' : '#8e2d56';
-  ctx.fillStyle = primaryBand;
-  ctx.fillRect(6, bodyTop, W - 12, 13);
-
-  // Mid waist livery band
-  const waistY = 104;
-  const waistGrad = ctx.createLinearGradient(0, waistY, 0, bodyBottom);
-  waistGrad.addColorStop(0, primaryBand);
-  waistGrad.addColorStop(0.7, coachClass === 'FIRST' ? '#5e1628' : '#3d2054');
-  waistGrad.addColorStop(1, '#2b193a');
-  ctx.fillStyle = waistGrad;
-  ctx.fillRect(6, waistY, W - 12, bodyBottom - waistY);
-
-  // Crisp accent pinstripe
-  ctx.fillStyle = accentBand;
-  ctx.fillRect(6, waistY - 5, W - 12, 5);
-  ctx.fillRect(6, bodyBottom - 7, W - 12, 4);
-
-  // Subtle horizontal metallic sheen & rain gutter
-  ctx.fillStyle = 'rgba(255,255,255,0.45)';
-  ctx.fillRect(6, bodyTop + 13, W - 12, 2);
-  ctx.fillStyle = 'rgba(25,28,36,0.28)';
-  ctx.fillRect(6, bodyTop - 1, W - 12, 3);
-
-  // Diagonal safety/ladies stripe cue beside doorways
-  if (coachClass === 'LADIES') {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(6, bodyTop + 13, W - 12, waistY - bodyTop - 18);
-    ctx.clip();
-    ctx.fillStyle = 'rgba(217, 107, 56, 0.22)';
-    for (let x = 0; x < W; x += 26) {
-      ctx.fillRect(x, waistY - 24, 12, 16);
+    // Row of brown ribbed porcelain insulators under pantograph frame
+    ctx.fillStyle = '#52565e';
+    ctx.fillRect(W * 0.5 - 64, roofTop - 6, 128, 9);
+    for (const ix of [-50, -34, 34, 50]) {
+      ctx.fillStyle = '#6e4532';
+      ctx.fillRect(W * 0.5 + ix - 4, roofTop - 11, 8, 6);
+      ctx.fillStyle = '#996449';
+      ctx.fillRect(W * 0.5 + ix - 5, roofTop - 9, 10, 2);
     }
-    ctx.restore();
   }
 
-  // Class badge plates near ends (original typography, zero logos)
-  const label = coachClass === 'LADIES' ? 'L' : coachClass === 'FIRST' ? 'I' : coachClass === 'LUGGAGE' ? 'V' : 'II';
-  for (const bx of [54, W - 82]) {
-    ctx.fillStyle = coachClass === 'FIRST' ? '#a62639' : coachClass === 'LADIES' ? '#c95c2b' : '#2d3142';
-    ctx.fillRect(bx, waistY + 11, 28, 22);
-    ctx.strokeStyle = '#ece6d4';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(bx + 0.5, waistY + 11.5, 27, 21);
-    ctx.fillStyle = '#f6f2e8';
-    ctx.font = 'bold 14px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, bx + 14, waistY + 23);
-  }
+  // 2. Main body shell — off-white warm ivory steel with subtle vertical weathering
+  const bodyGrad = ctx.createLinearGradient(0, bodyTop, 0, bodyBottom);
+  bodyGrad.addColorStop(0, '#ebe8e1');
+  bodyGrad.addColorStop(0.22, '#e2dfd8');
+  bodyGrad.addColorStop(0.62, '#d9d5cd');
+  bodyGrad.addColorStop(1, '#c9c4bc');
+  ctx.fillStyle = bodyGrad;
+  ctx.fillRect(4, bodyTop, W - 8, bodyBottom - bodyTop);
 
-  // Subtle vertical panel seams & rivets
-  ctx.fillStyle = 'rgba(35,32,42,0.12)';
-  for (let x = 42; x < W - 40; x += 48) {
+  // Subtle vertical panel joints & monsoon drip stains
+  for (let x = 36; x < W - 36; x += 56) {
+    ctx.fillStyle = 'rgba(55,48,44,0.1)';
     ctx.fillRect(x, bodyTop, 1, bodyBottom - bodyTop);
+    if (rand() > 0.45) {
+      const sg = ctx.createLinearGradient(x, bodyTop, x, bodyTop + 26 + rand() * 28);
+      sg.addColorStop(0, 'rgba(72,62,54,0.18)');
+      sg.addColorStop(1, 'rgba(72,62,54,0)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(x - 3, bodyTop, 7, 54);
+    }
   }
 
-  // Lower skirt & underframe equipment boxes
-  ctx.fillStyle = '#2c2f36';
+  // Top roof gutter shadow & thin magenta-purple upper fascia trim
+  ctx.fillStyle = '#53494a';
+  ctx.fillRect(4, bodyTop - 1, W - 8, 3);
+  ctx.fillStyle = '#9c3e8f';
+  ctx.fillRect(4, bodyTop + 2, W - 8, 6);
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ctx.fillRect(4, bodyTop + 8, W - 8, 2);
+
+  // Lower iconic royal magenta-orchid purple waist band!
+  const waistGrad = ctx.createLinearGradient(0, waistY, 0, bodyBottom);
+  waistGrad.addColorStop(0, '#a84596');
+  waistGrad.addColorStop(0.32, '#8d307c');
+  waistGrad.addColorStop(0.84, '#6b225d');
+  waistGrad.addColorStop(1, '#4c1842');
+  ctx.fillStyle = waistGrad;
+  ctx.fillRect(4, waistY, W - 8, bodyBottom - waistY);
+
+  // Crisp ivory highlight pinstripe along purple band edges
+  ctx.fillStyle = 'rgba(255,244,252,0.52)';
+  ctx.fillRect(4, waistY, W - 8, 2);
+  ctx.fillStyle = '#ece8e0';
+  ctx.fillRect(4, bodyBottom - 5, W - 8, 3);
+
+  // Original subtle Hindi/English class markings above windows & on waist band (NO official logos!)
+  ctx.fillStyle = 'rgba(245,240,248,0.88)';
+  ctx.font = 'bold 12px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('LOCAL EMU', W * 0.5 - 155, waistY + 23);
+  ctx.fillText('उपनगरीय लोकल', W * 0.5 + 165, waistY + 23);
+
+  ctx.fillStyle = '#3f2e3a';
+  ctx.font = 'bold 10px system-ui, sans-serif';
+  const hdrTxt = coachClass === 'FIRST' ? 'प्रथम श्रेणी' : coachClass === 'LADIES' ? 'महिला' : coachClass === 'LUGGAGE' ? 'सामान' : 'द्वितीय श्रेणी';
+  ctx.fillText(hdrTxt, W * 0.5 - 160, bodyTop + 17);
+
+  // 3. Lower skirt grime, underframe equipment boxes & cylindrical air brake tanks
+  const grime = ctx.createLinearGradient(0, bodyBottom - 20, 0, bodyBottom);
+  grime.addColorStop(0, 'rgba(55,44,38,0)');
+  grime.addColorStop(1, 'rgba(48,38,32,0.28)');
+  ctx.fillStyle = grime;
+  ctx.fillRect(4, bodyBottom - 20, W - 8, 20);
+
+  ctx.fillStyle = '#25282e';
   ctx.fillRect(10, bodyBottom, W - 20, skirtBottom - bodyBottom);
-  ctx.fillStyle = '#1e2127';
-  const boxSpecs = [
-    [225, 68, 22],
-    [310, 92, 24],
-    [422, 150, 26],
-    [594, 118, 24],
+  // Realistic ribbed traction/battery boxes + cylindrical brake reservoirs
+  const boxSpecs: [number, number, number][] = [
+    [225, 74, 23],
+    [322, 84, 22],
+    [438, 128, 27],
+    [594, 114, 24],
     [728, 72, 22],
   ];
   for (const [bx, bw, bh] of boxSpecs) {
+    ctx.fillStyle = '#22252b';
     ctx.fillRect(bx, bodyBottom, bw, bh);
-    ctx.fillStyle = '#383d46';
+    ctx.fillStyle = '#3c414b';
     ctx.fillRect(bx + 3, bodyBottom + 3, bw - 6, 4);
-    ctx.fillStyle = '#1e2127';
+    ctx.fillStyle = '#181a1f';
+    ctx.fillRect(bx + 5, bodyBottom + bh - 5, bw - 10, 3);
   }
-  // Brake air cylinders
-  ctx.fillStyle = '#40454e';
-  ctx.fillRect(390, bodyBottom + 4, 24, 14);
-  ctx.fillRect(700, bodyBottom + 4, 24, 14);
+  // Cylindrical air brake reservoir drums
+  for (const tx of [404, 706]) {
+    ctx.fillStyle = '#484d57';
+    ctx.beginPath();
+    ctx.roundRect(tx, bodyBottom + 4, 28, 16, 7);
+    ctx.fill();
+    ctx.fillStyle = '#6c727e';
+    ctx.fillRect(tx + 4, bodyBottom + 6, 20, 3);
+  }
 
-  // Subtle dirt/brake-dust weathering near bottom edge
-  const grime = ctx.createLinearGradient(0, bodyBottom - 26, 0, bodyBottom);
-  grime.addColorStop(0, 'rgba(65, 50, 42, 0)');
-  grime.addColorStop(1, 'rgba(58, 43, 35, 0.34)');
-  ctx.fillStyle = grime;
-  ctx.fillRect(6, bodyBottom - 26, W - 12, 26);
-
-  // 3. Punch out 3 WIDE OPEN DOORWAYS (72 x 96 px = 1.5m x 2.0m exact spec)
+  // 4. Three WIDE OPEN DOORWAYS (72 x 96 px = 1.5m x 2.0m exact spec!)
+  // with iconic diagonal chevron hatching (saffron/orange First, emerald/lime Ladies!)
   const doorCenters = [W / 2 - 6.9 * PX_PER_M, W / 2, W / 2 + 6.9 * PX_PER_M];
   const doorW = Math.round(1.5 * PX_PER_M); // 72
   const doorH = Math.round(2.0 * PX_PER_M); // 96
   const doorTop = bodyBottom - doorH - 2;
 
-  for (const dcx of doorCenters) {
+  for (let di = 0; di < doorCenters.length; di += 1) {
+    const dcx = doorCenters[di];
     const dx = Math.round(dcx - doorW / 2);
-    // Clear interior hole for doorway
+
+    // Paint iconic diagonal angled warning bands flanking doors (just like real Mumbai locals!)
+    if (coachClass === 'LADIES' || (coachClass === 'GEN' && di === 2)) {
+      // Emerald green & lime-yellow diagonal bands for Ladies door zone
+      drawDiagonalDoorBand(ctx, dx - 34, bodyTop + 10, 34, waistY - bodyTop + 2, '#2d8b4d', '#dcd83a', false);
+      drawDiagonalDoorBand(ctx, dx + doorW, bodyTop + 10, 34, waistY - bodyTop + 2, '#2d8b4d', '#dcd83a', true);
+    } else if (coachClass === 'FIRST' || (coachClass === 'GEN' && di === 0)) {
+      // Warm saffron-amber & red-orange diagonal bands for First Class door zone
+      drawDiagonalDoorBand(ctx, dx - 34, bodyTop + 10, 34, waistY - bodyTop + 2, '#e39627', '#c23f26', false);
+      drawDiagonalDoorBand(ctx, dx + doorW, bodyTop + 10, 34, waistY - bodyTop + 2, '#e39627', '#c23f26', true);
+    }
+
+    // Punch transparent doorway hole so interior riders show inside!
     ctx.clearRect(dx, doorTop, doorW, doorH);
-    // Subtle dark frame bevel
-    ctx.strokeStyle = '#3b2e43';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#3f3540';
+    ctx.lineWidth = 2.6;
     ctx.strokeRect(dx - 1, doorTop - 1, doorW + 2, doorH + 2);
-    // Overhead rain drip hood
-    ctx.fillStyle = '#343840';
-    ctx.fillRect(dx - 6, doorTop - 7, doorW + 12, 5);
-    // Brushed aluminum step tread
-    ctx.fillStyle = '#aeb3bc';
-    ctx.fillRect(dx - 2, bodyBottom - 3, doorW + 4, 5);
-    // Exterior grab handrails
-    ctx.fillStyle = '#d4d9df';
-    ctx.fillRect(dx - 7, doorTop + 14, 3, doorH - 20);
-    ctx.fillRect(dx + doorW + 4, doorTop + 14, 3, doorH - 20);
-    // Iconic center yellow grab pole rendered slightly translucent so riders pass behind/in front
-    ctx.fillStyle = '#e5b833';
+    // Rain gutter lip over doorway
+    ctx.fillStyle = '#3a3538';
+    ctx.fillRect(dx - 5, doorTop - 6, doorW + 10, 4);
+    // Aluminum brushed step plate
+    ctx.fillStyle = '#b4b8c0';
+    ctx.fillRect(dx - 3, bodyBottom - 3, doorW + 6, 5);
+    // Exterior grab rails
+    ctx.fillStyle = '#d4d8de';
+    ctx.fillRect(dx - 6, doorTop + 12, 2.5, doorH - 18);
+    ctx.fillRect(dx + doorW + 3.5, doorTop + 12, 2.5, doorH - 18);
+    // Iconic vertical brushed stainless-steel / brass center pole
+    ctx.fillStyle = '#cfd4dc';
     ctx.fillRect(dcx - 2, doorTop + 2, 4, doorH - 4);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(dcx - 1, doorTop + 2, 1.5, doorH - 4);
+
+    // Small crisp bordered class square indicator beside upper doorway (matching photo!)
+    const badgeTxt = coachClass === 'LADIES' || (coachClass === 'GEN' && di === 2)
+      ? 'L'
+      : coachClass === 'FIRST' || (coachClass === 'GEN' && di === 0)
+        ? 'I'
+        : coachClass === 'LUGGAGE' ? 'V' : 'II';
+    const bx = dx + doorW + 5;
+    const by = doorTop + 3;
+    ctx.fillStyle = '#f2f0eb';
+    ctx.fillRect(bx, by, 14, 15);
+    ctx.strokeStyle = '#323036';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(bx, by, 14, 15);
+    ctx.fillStyle = '#201e24';
+    ctx.font = 'bold 9.5px system-ui, sans-serif';
+    ctx.fillText(badgeTxt, bx + 7, by + 8);
   }
 
-  // 4. Punch out BARRED WINDOWS with crisp frames & glass reflection
-  const winRanges: [number, number][] = [];
-  if (cabEnd === 'back') {
-    winRanges.push([108, doorCenters[0] - doorW / 2 - 14]);
-  } else {
-    winRanges.push([28, doorCenters[0] - doorW / 2 - 14]);
+  // 5. PAIRED SQUARE RECESSED BARRED WINDOWS (exact photo rhythm: 2 wide windows per bay!)
+  const winPairs: [number, number][] = [];
+  if (cabEnd !== 'back') {
+    winPairs.push([38, doorCenters[0] - doorW / 2 - 28]);
   }
-  winRanges.push([doorCenters[0] + doorW / 2 + 14, doorCenters[1] - doorW / 2 - 14]);
-  winRanges.push([doorCenters[1] + doorW / 2 + 14, doorCenters[2] - doorW / 2 - 14]);
-  if (cabEnd === 'front') {
-    winRanges.push([doorCenters[2] + doorW / 2 + 14, W - 108]);
-  } else {
-    winRanges.push([doorCenters[2] + doorW / 2 + 14, W - 28]);
+  winPairs.push([doorCenters[0] + doorW / 2 + 28, doorCenters[1] - doorW / 2 - 28]);
+  winPairs.push([doorCenters[1] + doorW / 2 + 28, doorCenters[2] - doorW / 2 - 28]);
+  if (cabEnd !== 'front') {
+    winPairs.push([doorCenters[2] + doorW / 2 + 28, W - 38]);
   }
 
-  const winTop = bodyTop + 21;
+  const winTop = bodyTop + 26;
   const winH = 48;
-  for (const [xStart, xEnd] of winRanges) {
+  for (const [xStart, xEnd] of winPairs) {
     const avail = xEnd - xStart;
-    const count = Math.max(1, Math.floor(avail / 54));
-    const gap = 10;
-    const wWidth = Math.floor((avail - gap * (count - 1)) / count);
+    if (avail < 38) continue;
+    const count = avail > 130 ? 2 : 1;
+    const gap = 16;
+    const wWidth = Math.min(72, Math.floor((avail - gap * (count - 1)) / count));
+    const startOff = xStart + Math.floor((avail - (wWidth * count + gap * (count - 1))) / 2);
+
     for (let i = 0; i < count; i += 1) {
-      const wx = Math.round(xStart + i * (wWidth + gap));
-      if (coachClass === 'LUGGAGE' && i % 2 === 1) {
-        // Louvered vent panel for luggage coach
-        ctx.fillStyle = '#626873';
-        ctx.fillRect(wx, winTop + 4, wWidth, winH - 6);
-        ctx.fillStyle = '#383d46';
-        for (let ly = winTop + 9; ly < winTop + winH - 4; ly += 6) {
-          ctx.fillRect(wx + 4, ly, wWidth - 8, 2);
-        }
-        continue;
-      }
+      const wx = startOff + i * (wWidth + gap);
       // Clear glass window opening
       ctx.clearRect(wx, winTop, wWidth, winH);
-      // Aluminum rubber gasket frame
-      ctx.strokeStyle = '#3a3c45';
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(wx, winTop, wWidth, winH);
-      // Subtle translucent blue-grey glass sheen
+      // Dark weathered rubber window gasket with rounded corners
+      ctx.strokeStyle = '#332f33';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(wx, winTop, wWidth, winH, 3);
+      ctx.stroke();
+      // Subtle reflective glass sheen
       const sheen = ctx.createLinearGradient(wx, winTop, wx + wWidth, winTop + winH);
-      sheen.addColorStop(0, 'rgba(205, 226, 244, 0.24)');
-      sheen.addColorStop(0.5, 'rgba(130, 160, 190, 0.08)');
-      sheen.addColorStop(1, 'rgba(255, 255, 255, 0.16)');
+      sheen.addColorStop(0, 'rgba(220,234,246,0.22)');
+      sheen.addColorStop(0.5, 'rgba(120,145,170,0.06)');
+      sheen.addColorStop(1, 'rgba(255,255,255,0.16)');
       ctx.fillStyle = sheen;
       ctx.fillRect(wx + 1, winTop + 1, wWidth - 2, winH - 2);
-      // Horizontal stainless-steel Mumbai local window bars
-      ctx.fillStyle = 'rgba(218, 222, 228, 0.88)';
-      for (const barOff of [13, 24, 35]) {
-        ctx.fillRect(wx + 1, winTop + barOff, wWidth - 2, 2);
+      // Subtle vertical center mullion + 5 crisp horizontal louver/grill bars (matching photo!)
+      ctx.fillStyle = 'rgba(170,174,180,0.55)';
+      ctx.fillRect(wx + wWidth * 0.5 - 1, winTop + 1, 2, winH - 2);
+      ctx.fillStyle = 'rgba(218,220,224,0.88)';
+      for (const barOff of [8, 16, 24, 32, 40]) {
+        ctx.fillRect(wx + 1, winTop + barOff, wWidth - 2, 1.9);
       }
+      // Thin rain eyebrow drip hood
+      ctx.fillStyle = 'rgba(70,64,58,0.45)';
+      ctx.fillRect(wx - 2, winTop - 3, wWidth + 4, 2);
     }
   }
 
-  // 5. Rubber gangway end seals & vertical corner pillars
+  // 6. Rubber gangway end seals on non-cab ends
   ctx.fillStyle = '#25272d';
-  if (cabEnd !== 'back') {
-    ctx.fillRect(0, bodyTop + 12, 8, bodyBottom - bodyTop - 16);
-  }
-  if (cabEnd !== 'front') {
-    ctx.fillRect(W - 8, bodyTop + 12, 8, bodyBottom - bodyTop - 16);
-  }
+  if (cabEnd !== 'back') ctx.fillRect(0, bodyTop + 10, 7, bodyBottom - bodyTop - 14);
+  if (cabEnd !== 'front') ctx.fillRect(W - 7, bodyTop + 10, 7, bodyBottom - bodyTop - 14);
 
-  // 6. Aerodynamic Motorman Driving Cab (front or back)
+  // 7. ICONIC MUMBAI EMU DRIVING CAB (rounded bevel nose, bold marigold-yellow front wrap,
+  // twin angled windshields, brow headlight, roof air horns, hinged motorman door & cattle-guard!)
   if (cabEnd) {
     const isFront = cabEnd === 'front';
     ctx.save();
@@ -312,80 +397,138 @@ function bakeCoachShell(
       ctx.scale(-1, 1);
     }
 
-    // Sloped nose cone mask
-    ctx.clearRect(W - 20, roofTop - 6, 26, 40);
-    const noseGrad = ctx.createLinearGradient(W - 85, bodyTop, W, bodyBottom);
-    noseGrad.addColorStop(0, '#462660');
-    noseGrad.addColorStop(0.5, '#682450');
-    noseGrad.addColorStop(1, '#261833');
-    ctx.fillStyle = noseGrad;
+    // Carve outer top curve for authentic swept cab roof profile
+    ctx.clearRect(W - 34, 0, 40, bodyTop + 16);
+    // Clean off-white side panel behind yellow cab wrap
+    ctx.fillStyle = '#e5e2db';
+    ctx.fillRect(W - 118, bodyTop, 90, bodyBottom - bodyTop);
+    // Carry purple lower waist band crisply around cab skirt
+    ctx.fillStyle = '#8d307c';
+    ctx.fillRect(W - 118, waistY, 108, bodyBottom - waistY);
+    ctx.fillStyle = '#ece8e0';
+    ctx.fillRect(W - 118, bodyBottom - 5, 108, 3);
+
+    // Rounded cream-and-yellow curved cab nose face (exact curve from reference photo!)
+    const cabGrad = ctx.createLinearGradient(W - 44, bodyTop, W, bodyBottom);
+    cabGrad.addColorStop(0, '#f2c42a');
+    cabGrad.addColorStop(0.55, '#dfa81e');
+    cabGrad.addColorStop(1, '#b88212');
+    ctx.fillStyle = cabGrad;
     ctx.beginPath();
-    ctx.moveTo(W - 92, bodyTop);
-    ctx.lineTo(W - 24, bodyTop);
-    ctx.quadraticCurveTo(W - 4, bodyTop + 18, W - 2, bodyTop + 56);
-    ctx.lineTo(W - 2, bodyBottom + 8);
-    ctx.lineTo(W - 92, bodyBottom + 8);
+    ctx.moveTo(W - 34, bodyTop - 2);
+    ctx.quadraticCurveTo(W - 10, bodyTop + 4, W - 4, bodyTop + 34);
+    ctx.lineTo(W - 2, bodyBottom + 6);
+    ctx.lineTo(W - 30, bodyBottom + 6);
+    ctx.lineTo(W - 34, bodyTop + 12);
     ctx.closePath();
     ctx.fill();
 
-    // Cream angled band on cab side
-    ctx.fillStyle = '#e5e4dc';
+    // Swept roof cap merging into cab crown
+    ctx.fillStyle = '#d8d4cd';
     ctx.beginPath();
-    ctx.moveTo(W - 92, bodyTop + 13);
-    ctx.lineTo(W - 28, bodyTop + 13);
-    ctx.lineTo(W - 14, waistY - 8);
-    ctx.lineTo(W - 92, waistY - 8);
+    ctx.moveTo(W - 60, roofTop);
+    ctx.quadraticCurveTo(W - 28, roofTop, W - 16, bodyTop + 4);
+    ctx.lineTo(W - 60, bodyTop + 4);
     ctx.closePath();
     ctx.fill();
 
-    // Cab side window (dark tinted glass)
-    ctx.fillStyle = '#182434';
-    ctx.fillRect(W - 76, winTop, 36, 42);
-    ctx.strokeStyle = '#c8cfd8';
+    // Twin protruding roof air horns!
+    ctx.fillStyle = '#5c6066';
+    ctx.fillRect(W - 48, roofTop - 6, 18, 5);
+    ctx.fillRect(W - 34, roofTop - 8, 6, 9);
+
+    // Iconic protruding brow headlight housing at top edge of cab face
+    ctx.fillStyle = '#33363c';
+    ctx.beginPath();
+    ctx.roundRect(W - 16, bodyTop + 10, 14, 14, 3);
+    ctx.fill();
+    ctx.fillStyle = '#fff5cf';
+    ctx.beginPath();
+    ctx.arc(W - 3, bodyTop + 17, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Angled front wraparound windshield with dark rubber frame + wiper blade
+    ctx.fillStyle = '#182430';
+    ctx.beginPath();
+    ctx.moveTo(W - 28, bodyTop + 26);
+    ctx.quadraticCurveTo(W - 9, bodyTop + 30, W - 7, bodyTop + 62);
+    ctx.lineTo(W - 25, bodyTop + 62);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(185,220,248,0.28)';
+    ctx.fillRect(W - 22, bodyTop + 32, 8, 22);
+    // Wiper blade
+    ctx.strokeStyle = '#101418';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(W - 16, bodyTop + 61);
+    ctx.lineTo(W - 10, bodyTop + 38);
+    ctx.stroke();
+
+    // Vertical hinged MOTORMAN SIDE DOOR with tall window & grab bar (right behind cab nose!)
+    ctx.strokeStyle = '#4f4a48';
     ctx.lineWidth = 2;
-    ctx.strokeRect(W - 76, winTop, 36, 42);
-    ctx.fillStyle = 'rgba(180,220,255,0.22)';
-    ctx.fillRect(W - 73, winTop + 3, 14, 24);
+    ctx.strokeRect(W - 102, bodyTop + 16, 36, bodyBottom - bodyTop - 22);
+    ctx.fillStyle = '#1c2633';
+    ctx.fillRect(W - 95, bodyTop + 26, 22, 46);
+    ctx.strokeStyle = '#2d3036';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(W - 95, bodyTop + 26, 22, 46);
+    ctx.fillStyle = 'rgba(200,225,245,0.22)';
+    ctx.fillRect(W - 93, bodyTop + 28, 7, 28);
+    // Chrome handle
+    ctx.fillStyle = '#cfd4dc';
+    ctx.fillRect(W - 73, bodyTop + 76, 3, 18);
 
-    // Front wraparound windshield edge
-    ctx.fillStyle = '#14202f';
+    // Lower front marker lamp & heavy steel CATTLE-GUARD / COWCATCHER slatted grille!
+    ctx.fillStyle = '#2b2e35';
+    ctx.fillRect(W - 24, bodyBottom - 4, 24, 10);
+    // Slatted diagonal cowcatcher underneath front cab
+    ctx.fillStyle = '#383d46';
     ctx.beginPath();
-    ctx.moveTo(W - 30, bodyTop + 16);
-    ctx.quadraticCurveTo(W - 10, bodyTop + 26, W - 7, bodyTop + 54);
-    ctx.lineTo(W - 26, bodyTop + 54);
+    ctx.moveTo(W - 32, bodyBottom + 6);
+    ctx.lineTo(W - 4, bodyBottom + 6);
+    ctx.lineTo(W + 2, bodyBottom + 28);
+    ctx.lineTo(W - 26, bodyBottom + 28);
     ctx.closePath();
     ctx.fill();
-
-    // Yellow hazard chevron bumper skirt
-    ctx.fillStyle = '#e6b325';
-    ctx.fillRect(W - 24, bodyBottom - 6, 22, 14);
-    ctx.fillStyle = '#1d1e22';
-    ctx.fillRect(W - 18, bodyBottom - 6, 5, 14);
-    ctx.fillRect(W - 8, bodyBottom - 6, 5, 14);
-
-    // Buffer coupler pocket
-    ctx.fillStyle = '#33373f';
-    ctx.fillRect(W - 2, bodyBottom - 2, 8, 12);
+    ctx.strokeStyle = '#181a1f';
+    ctx.lineWidth = 2;
+    for (let cx = W - 26; cx <= W - 4; cx += 5.5) {
+      ctx.beginPath();
+      ctx.moveTo(cx, bodyBottom + 6);
+      ctx.lineTo(cx + 4, bodyBottom + 28);
+      ctx.stroke();
+    }
+    // Red lower buffer skirt trim + hanging pneumatic hose loop
+    ctx.fillStyle = '#9c2d34';
+    ctx.fillRect(W - 30, bodyBottom + 24, 30, 3);
+    ctx.fillStyle = '#24272c';
+    ctx.fillRect(W - 2, bodyBottom - 2, 10, 12);
+    ctx.strokeStyle = '#14161a';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(W + 4, bodyBottom + 10);
+    ctx.quadraticCurveTo(W + 2, bodyBottom + 22, W - 8, bodyBottom + 20);
+    ctx.stroke();
 
     ctx.restore();
   }
 
-  // 7. Interior backing glow texture (rendered behind riders for warm evening/tunnel interior depth)
+  // 8. Interior backing glow texture (warm ceiling lights & vertical grab poles behind riders)
   const [intCanvas, ictx] = makeCanvas(W, H);
   const ig = ictx.createLinearGradient(0, bodyTop + 10, 0, bodyBottom);
-  ig.addColorStop(0, '#4d4a46');
-  ig.addColorStop(0.2, '#625b51');
-  ig.addColorStop(0.7, '#3f3934');
-  ig.addColorStop(1, '#262220');
+  ig.addColorStop(0, '#55504a');
+  ig.addColorStop(0.24, '#6b6256');
+  ig.addColorStop(0.72, '#3d3630');
+  ig.addColorStop(1, '#221d1a');
   ictx.fillStyle = ig;
   ictx.fillRect(14, bodyTop + 14, W - 28, bodyBottom - bodyTop - 16);
-  // Subtle interior ceiling fluorescent tubes
-  ictx.fillStyle = 'rgba(255, 248, 224, 0.85)';
+  ictx.fillStyle = 'rgba(255, 248, 224, 0.88)';
   for (let lx = 68; lx < W - 90; lx += 135) {
     ictx.fillRect(lx, bodyTop + 18, 66, 5);
   }
-  // Vertical interior grab poles
-  ictx.fillStyle = 'rgba(220, 200, 120, 0.45)';
+  ictx.fillStyle = 'rgba(218, 214, 200, 0.48)';
   for (let px = 110; px < W - 110; px += 92) {
     ictx.fillRect(px, bodyTop + 20, 3, bodyBottom - bodyTop - 22);
   }

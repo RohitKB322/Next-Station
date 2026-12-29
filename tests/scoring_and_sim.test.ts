@@ -58,6 +58,9 @@ describe('Scoring engine (spec §13)', () => {
 describe('Full Stage 1 simulation loop', () => {
   it('logs SPAD violation without immediately terminating the run', () => {
     const sim = new GameSimulation({
+      line: 'WR',
+      branch: 'kasara',
+      serviceType: 'slow',
       direction: 'down',
       weather: 'clear',
       timeOfDay: 'morning_peak',
@@ -88,6 +91,9 @@ describe('Full Stage 1 simulation loop', () => {
 
   it('completes a station stop cycle (alight -> board -> guard double bell -> ack B)', () => {
     const sim = new GameSimulation({
+      line: 'WR',
+      branch: 'kasara',
+      serviceType: 'slow',
       direction: 'down',
       weather: 'clear',
       timeOfDay: 'morning_peak',
@@ -103,7 +109,7 @@ describe('Full Stage 1 simulation loop', () => {
     for (let i = 0; i < 60 * 4; i += 1) sim.step(FIXED_DT);
 
     // Place train cleanly stopped at Marine Lines stop mark
-    const mel = STAGE1_STATIONS[1];
+    const mel = sim.route.stations[1];
     sim.physics.frontPosM = getStopMarkPosM(mel, EMU_12_RAKE, 'down');
     sim.physics.speedMps = 0;
     sim.setPowerNotch(0);

@@ -1,0 +1,20 @@
+{
+  "line_id": "CR",
+  "branch_id": "khopoli",
+  "stations": [
+    { "id": "CR_VLDI", "code": "VLDI", "display_name": { "en": "Vithalwadi", "hi": "विठ्ठलवाडी", "mr": "विठ्ठलवाडी" }, "km": null, "fast_halt": true, "platform_side": "far", "hero_art": null, "is_terminus": false, "scenery_zone": "suburban_north", "base_crowd": 68, "verify": true },
+    { "id": "CR_ULNR", "code": "ULNR", "display_name": { "en": "Ulhasnagar", "hi": "उल्हासनगर", "mr": "उल्हासनगर" }, "km": null, "fast_halt": true, "platform_side": "both", "hero_art": null, "is_terminus": false, "scenery_zone": "suburban_north", "base_crowd": 82, "verify": true },
+    { "id": "CR_ABH", "code": "ABH", "display_name": { "en": "Ambernath", "hi": "अंबरनाथ", "mr": "अंबरनाथ" }, "km": null, "fast_halt": true, "platform_side": "both", "hero_art": null, "is_terminus": false, "scenery_zone": "suburban_north", "base_crowd": 88, "verify": true },
+    { "id": "CR_BUD", "code": "BUD", "display_name": { "en": "Badlapur", "hi": "बदलापुर", "mr": "बदलापूर" }, "km": null, "fast_halt": true, "platform_side": "both", "hero_art": null, "is_terminus": false, "scenery_zone": "farms", "base_crowd": 92, "verify": true },
+    { "id": "CR_VGI", "code": "VGI", "display_name": { "en": "Vangani", "hi": "वांगणी", "mr": "वांगणी" }, "km": null, "fast_halt": true, "platform_side": "far", "hero_art": null, "is_terminus": false, "scenery_zone": "farms", "base_crowd": 56, "verify": true },
+    { "id": "CR_SHLU", "code": "SHLU", "display_name": { "en": "Shelu", "hi": "शेलू", "mr": "शेलू" }, "km": null, "fast_halt": true, "platform_side": "far", "hero_art": null, "is_terminus": false, "scenery_zone": "farms", "base_crowd": 52, "verify": true },
+    { "id": "CR_NRL", "code": "NRL", "display_name": { "en": "Neral", "hi": "नेरल", "mr": "नेरळ" }, "km": null, "fast_halt": true, "platform_side": "both", "hero_art": null, "is_terminus": false, "scenery_zone": "hills", "base_crowd": 72, "verify": true },
+    { "id": "CR_BVS", "code": "BVS", "display_name": { "en": "Bhivpuri Road", "hi": "भिवपुरी रोड", "mr": "भिवपुरी रोड" }, "km": null, "fast_halt": true, "platform_side": "far", "hero_art": null, "is_terminus": false, "scenery_zone": "hills", "base_crowd": 54, "verify": true },
+    { "id": "CR_KJT", "code": "KJT", "display_name": { "en": "Karjat", "hi": "कर्जत", "mr": "कर्जत" }, "km": null, "fast_halt": true, "platform_side": "both", "hero_art": null, "is_terminus": false, "scenery_zone": "hills", "base_crowd": 84, "verify": true },
+    { "id": "CR_PDI", "code": "PDI", "display_name": { "en": "Palasdari", "hi": "पळसदरी", "mr": "पळसदरी" }, "km": null, "fast_halt": true, "platform_side": "far", "hero_art": null, "is_terminus": false, "scenery_zone": "hills", "base_crowd": 44, "verify": true },
+    { "id": "CR_KLY", "code": "KLY", "display_name": { "en": "Kelavli", "hi": "केळवली", "mr": "केळवली" }, "km": null, "fast_halt": true, "platform_side": "far", "hero_art": null, "is_terminus": false, "scenery_zone": "hills", "base_crowd": 42, "verify": true },
+    { "id": "CR_DLV", "code": "DLV", "display_name": { "en": "Dolavli", "hi": "डोलवली", "mr": "डोलवली" }, "km": null, "fast_halt": true, "platform_side": "far", "hero_art": null, "is_terminus": false, "scenery_zone": "hills", "base_crowd": 42, "verify": true },
+    { "id": "CR_LWJ", "code": "LWJ", "display_name": { "en": "Lowjee", "hi": "लौजी", "mr": "लौजी" }, "km": null, "fast_halt": true, "platform_side": "far", "hero_art": null, "is_terminus": false, "scenery_zone": "hills", "base_crowd": 46, "verify": true },
+    { "id": "CR_KHPI", "code": "KHPI", "display_name": { "en": "Khopoli", "hi": "खोपोली", "mr": "खोपोली" }, "km": null, "fast_halt": true, "platform_side": "both", "hero_art": null, "is_terminus": true, "scenery_zone": "hills", "base_crowd": 68, "verify": true }
+  ]
+}

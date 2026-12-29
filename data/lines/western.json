@@ -7,13 +7,9 @@
   },
   "gauge_mm": 1676,
   "electrification": "25kV AC",
-  "stage1_stations": [
-    "WR_CCG",
-    "WR_MEL",
-    "WR_CYR",
-    "WR_GTR",
-    "WR_MMCT"
-  ],
+  "branches": [],
+  "station_count": 37,
+  "fast_all_stop_after_id": "WR_VR",
   "verify": true,
-  "notes": "Stage 1 covers Churchgate to Mumbai Central. Distances, platform numbers/lengths, gradients and signal offsets marked verify:true use clearly labelled gameplay placeholders."
+  "notes": "Full Stage 2 Western Line (Churchgate to Dahanu Road, 37 stations). Real-world km, platform lengths, and signal offsets remain null with verify:true."
 }

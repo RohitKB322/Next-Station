@@ -19,8 +19,6 @@ import {
 import {
   getPlatformBounds,
   getStopMarkPosM,
-  STAGE1_SECTION,
-  STAGE1_STATIONS,
 } from '../core/data';
 import type { GameSimulation } from '../core/simulation';
 import type { SignalAspect, TimeOfDay, WeatherMode } from '../core/types';
@@ -202,6 +200,10 @@ export class WorldRenderer {
   private catenaryGraphics = new Graphics();
   private oheBackContainer = new Container();
   private farPlatformsContainer = new Container();
+  private bridgesContainer = new Container();
+  private tunnelsBackContainer = new Container();
+  private tunnelsFrontContainer = new Container();
+  private crossingsContainer = new Container();
   private aiTrainContainer = new Container();
   private playerTrainContainer = new Container();
   private signalsContainer = new Container();
@@ -275,9 +277,12 @@ export class WorldRenderer {
 
     // World root children (back to front)
     this.worldRoot.addChild(this.boundaryWallContainer);
+    this.worldRoot.addChild(this.bridgesContainer);
+    this.worldRoot.addChild(this.tunnelsBackContainer);
     this.worldRoot.addChild(this.oheBackContainer);
     this.worldRoot.addChild(this.catenaryGraphics);
     this.worldRoot.addChild(this.farPlatformsContainer);
+    this.worldRoot.addChild(this.crossingsContainer);
     this.worldRoot.addChild(this.crowd.farContainer);
     this.farTrackBedTile = new TilingSprite({
       texture: this.assets.trackBed,
@@ -303,17 +308,13 @@ export class WorldRenderer {
     this.worldRoot.addChild(this.signalsContainer);
     this.worldRoot.addChild(this.nearPlatformsContainer);
     this.worldRoot.addChild(this.crowd.nearContainer);
+    this.worldRoot.addChild(this.tunnelsFrontContainer);
     this.worldRoot.addChild(this.overbridgesContainer);
     this.worldRoot.addChild(this.fgPolesContainer);
 
     this.buildClouds();
-    this.buildTracksideEnvironment();
-    this.buildOheInfrastructure();
-    this.buildStations(sim);
-    this.buildOverbridges();
+    this.buildRouteWorld(sim);
     this.buildTrains(sim);
-    this.buildSignals(sim);
-    this.buildForegroundFurniture();
     this.buildSparkPool();
     this.buildCrashDustPool();
     this.buildRainPool();
@@ -323,17 +324,36 @@ export class WorldRenderer {
     this.initialized = true;
   }
 
-  public rebuildForSession(sim: GameSimulation): void {
-    this.simRef = sim;
-    // Rebuild station stop marks & signals for new direction
-    this.signalsContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
-    this.signalVisuals = [];
-    this.buildSignals(sim);
-
+  private buildRouteWorld(sim: GameSimulation): void {
+    this.boundaryWallContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.bridgesContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.tunnelsBackContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.tunnelsFrontContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.crossingsContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.oheBackContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.oheMasts = [];
     this.farPlatformsContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.nearPlatformsContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.ceilingFans = [];
+    this.overbridgesContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.signalsContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.signalVisuals = [];
+    this.fgPolesContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.fgPosts = [];
+
+    this.buildTracksideEnvironment(sim);
+    this.buildOheInfrastructure(sim);
+    this.buildSectionFeatures(sim);
     this.buildStations(sim);
+    this.buildOverbridges(sim);
+    this.buildSignals(sim);
+    this.buildForegroundFurniture(sim);
+    this.crowd.rebuildForRoute(sim);
+  }
+
+  public rebuildForSession(sim: GameSimulation): void {
+    this.simRef = sim;
+    this.buildRouteWorld(sim);
 
     // Update destination boards on player coaches
     for (const cv of this.playerCoaches) {
@@ -417,15 +437,17 @@ export class WorldRenderer {
       }
     }
 
-    // 3. Mid city buildings (STRICTLY SEAMLESS PERIODIC TILE — zero wrap popping ever!)
+    // 3. Mid city buildings (PHOTO-INSPIRED weathered Mumbai concrete apartments with balconies,
+    // hanging colorful laundry lines, boxy window AC units, monsoon stains & lush greenery!)
     this.midBuildingsLayer.clear();
     this.midTreesContainer.removeChildren();
     const midPeriod = this.midParallaxPeriod;
     const midBaseY = this.railHeadScreenY + 8;
     const midCopies = Math.ceil((this.width + midPeriod) / midPeriod) + 1;
     const decoColors = timeOfDay === 'late_night'
-      ? [0x1b2333, 0x202838, 0x181f2e, 0x242938]
-      : [0x6e6059, 0x7c6a5c, 0x5c6670, 0x807268, 0x625a64];
+      ? [0x1c2330, 0x222938, 0x181f2c, 0x252b38]
+      : [0x9f9587, 0x8d8375, 0xb0a596, 0x7e766a, 0x978b7d];
+    const laundryPalette = [0xd44b4b, 0x3b7ab8, 0xe8b93c, 0xf2f0eb, 0x4b9968];
 
     interface MidBldgSpec {
       x: number;
@@ -433,31 +455,34 @@ export class WorldRenderer {
       h: number;
       col: number;
       tank: boolean;
-      windows: { rx: number; ry: number; lit: boolean }[];
+      windows: { rx: number; ry: number; lit: boolean; hasAc: boolean; hasBalcony: boolean; laundryCol: number | null }[];
       tree: { isPalm: boolean; s: number } | null;
     }
     const midSpecs: MidBldgSpec[] = [];
     const randMid = mulberry32(2026);
     for (let x = 0; x < midPeriod; ) {
-      const rawW = 112 + Math.floor(randMid() * 124);
-      const w = midPeriod - x < 140 ? midPeriod - x : rawW;
-      const maxH = Math.min(240, Math.max(95, this.height * 0.42));
-      const h = 88 + Math.floor(randMid() * (maxH - 88));
+      const rawW = 122 + Math.floor(randMid() * 116);
+      const w = midPeriod - x < 145 ? midPeriod - x : rawW;
+      const maxH = Math.min(255, Math.max(105, this.height * 0.45));
+      const h = 98 + Math.floor(randMid() * (maxH - 98));
       const col = decoColors[Math.floor(randMid() * decoColors.length)];
-      const tank = randMid() > 0.55;
-      const cols = Math.max(2, Math.floor((w - 28) / 24));
-      const rows = Math.max(2, Math.floor((h - 30) / 26));
-      const windows: { rx: number; ry: number; lit: boolean }[] = [];
+      const tank = randMid() > 0.5;
+      const cols = Math.max(2, Math.floor((w - 28) / 34));
+      const rows = Math.max(2, Math.floor((h - 30) / 34));
+      const windows: MidBldgSpec['windows'] = [];
       for (let r = 0; r < rows; r += 1) {
         for (let c = 0; c < cols; c += 1) {
           windows.push({
-            rx: 14 + c * 22,
-            ry: 18 + r * 24,
+            rx: 14 + c * 32,
+            ry: 20 + r * 32,
             lit: pal.lightsOn && randMid() > 0.52,
+            hasAc: randMid() > 0.72,
+            hasBalcony: randMid() > 0.48,
+            laundryCol: randMid() > 0.62 ? laundryPalette[Math.floor(randMid() * laundryPalette.length)] : null,
           });
         }
       }
-      const tree = randMid() > 0.35 ? { isPalm: randMid() > 0.45, s: 0.65 + randMid() * 0.22 } : null;
+      const tree = randMid() > 0.3 ? { isPalm: randMid() > 0.58, s: 0.7 + randMid() * 0.25 } : null;
       midSpecs.push({ x, w, h, col, tank, windows, tree });
       x += w;
     }
@@ -465,15 +490,35 @@ export class WorldRenderer {
     for (let copy = 0; copy < midCopies; copy += 1) {
       const ox = copy * midPeriod;
       for (const b of midSpecs) {
-        this.midBuildingsLayer.rect(ox + b.x, midBaseY - b.h, b.w - 10, b.h + 160).fill(b.col);
-        this.midBuildingsLayer.rect(ox + b.x - 2, midBaseY - b.h - 6, b.w - 6, 8).fill(pal.midCity);
+        // Aged weathered plaster building facade
+        this.midBuildingsLayer.rect(ox + b.x, midBaseY - b.h, b.w - 8, b.h + 160).fill(b.col);
+        // Subtle damp vertical weathering streak
+        this.midBuildingsLayer.rect(ox + b.x + b.w * 0.28, midBaseY - b.h, 8, b.h).fill({ color: 0x3b352e, alpha: 0.12 });
+        this.midBuildingsLayer.rect(ox + b.x + b.w * 0.72, midBaseY - b.h, 6, b.h).fill({ color: 0x3b352e, alpha: 0.1 });
+        // Roof parapet ledge
+        this.midBuildingsLayer.rect(ox + b.x - 2, midBaseY - b.h - 6, b.w - 4, 8).fill(pal.midCity);
         if (b.tank && b.w > 70) {
-          this.midBuildingsLayer.rect(ox + b.x + 22, midBaseY - b.h - 22, 18, 16).fill(0x2d323a);
+          this.midBuildingsLayer.rect(ox + b.x + 22, midBaseY - b.h - 22, 18, 16).fill(0x282d35);
         }
         for (const win of b.windows) {
+          const wx = ox + b.x + win.rx;
+          const wy = midBaseY - b.h + win.ry;
+          // Recessed apartment window
           this.midBuildingsLayer
-            .rect(ox + b.x + win.rx, midBaseY - b.h + win.ry, 12, 14)
-            .fill({ color: win.lit ? pal.midCityLit : 0x222933, alpha: win.lit ? 0.78 : 0.45 });
+            .rect(wx, wy, 19, 18)
+            .fill({ color: win.lit ? pal.midCityLit : 0x262d36, alpha: win.lit ? 0.8 : 0.65 });
+          // Balcony railing + tiny colorful hanging laundry cloth
+          if (win.hasBalcony) {
+            this.midBuildingsLayer.rect(wx - 3, wy + 13, 25, 7).stroke({ width: 1.4, color: 0x3a3733 });
+            if (win.laundryCol !== null && timeOfDay !== 'late_night') {
+              this.midBuildingsLayer.rect(wx + 2, wy + 10, 6, 8).fill({ color: win.laundryCol, alpha: 0.82 });
+              this.midBuildingsLayer.rect(wx + 11, wy + 10, 5, 7).fill({ color: 0xf2f0eb, alpha: 0.78 });
+            }
+          }
+          // Iconic white window AC unit box
+          if (win.hasAc) {
+            this.midBuildingsLayer.rect(wx + 13, wy + 14, 9, 6).fill(0xdadcd8);
+          }
         }
         if (b.tree) {
           const tree = new Sprite(b.tree.isPalm ? this.assets.treePalm : this.assets.treeBanyan);
@@ -481,7 +526,7 @@ export class WorldRenderer {
           tree.scale.set(b.tree.s, b.tree.s);
           tree.x = ox + b.x + b.w - 6;
           tree.y = midBaseY + 12;
-          tree.alpha = timeOfDay === 'late_night' ? 0.65 : 0.92;
+          tree.alpha = timeOfDay === 'late_night' ? 0.65 : 0.94;
           this.midTreesContainer.addChild(tree);
         }
       }
@@ -497,32 +542,108 @@ export class WorldRenderer {
     }
   }
 
-  private buildTracksideEnvironment(): void {
-    const worldPx = STAGE1_SECTION.world_length_m * PX_PER_M;
+  private buildTracksideEnvironment(sim: GameSimulation): void {
+    const worldPx = sim.section.world_length_m * PX_PER_M;
     const g = new Graphics();
-    // Continuous low concrete railway boundary wall & drainage channel along the entire line
     g.rect(-400, -52, worldPx + 800, 52).fill(0x55524c);
     g.rect(-400, -56, worldPx + 800, 5).fill(0x7d796f);
-    // Vertical precast wall pillars, occasional trackside relay boxes & lush bushes
     const rand = mulberry32(5050);
-    for (let x = -200; x < worldPx + 400; x += 280) {
+    for (let x = -200; x < worldPx + 400; x += 480) {
       g.rect(x, -56, 8, 56).fill(0x3f3c37);
-      if (rand() > 0.62) {
+      if (rand() > 0.52) {
         const r = 18 + rand() * 14;
-        g.circle(x + 95, -46, r).fill(rand() > 0.4 ? 0x2d4e34 : 0x3b6340);
-        g.circle(x + 118, -42, r * 0.84).fill(0x355a3b);
+        g.circle(x + 120, -46, r).fill(rand() > 0.4 ? 0x2d4e34 : 0x3b6340);
+        g.circle(x + 144, -42, r * 0.84).fill(0x355a3b);
       }
-      if (rand() > 0.84) {
-        g.rect(x + 170, -72, 34, 66).fill(0xb8bcc2);
-        g.rect(x + 170, -76, 34, 6).fill(0x3c434d);
-        g.rect(x + 185, -58, 4, 20).fill(0x6b727d);
+      if (rand() > 0.82) {
+        g.rect(x + 260, -72, 34, 66).fill(0xb8bcc2);
+        g.rect(x + 260, -76, 34, 6).fill(0x3c434d);
+        g.rect(x + 275, -58, 4, 20).fill(0x6b727d);
       }
     }
     this.boundaryWallContainer.addChild(g);
   }
 
-  private buildOheInfrastructure(): void {
-    const worldPx = STAGE1_SECTION.world_length_m * PX_PER_M;
+  private buildSectionFeatures(sim: GameSimulation): void {
+    // 1. Creek & River Steel Truss Bridges (Mahim, Vasai, Vaitarna, Thane Creek!)
+    for (const br of sim.section.bridges ?? []) {
+      const startX = br.startM * PX_PER_M;
+      const lenPx = (br.endM - br.startM) * PX_PER_M;
+      const g = new Graphics();
+      // Shimmering creek/river water below bridge piers
+      g.rect(startX, 34, lenPx, 180).fill(0x2d546e);
+      for (let wx = startX; wx < startX + lenPx; wx += 140) {
+        g.rect(wx + 12, 52, 64, 4).fill({ color: 0xaad4eb, alpha: 0.35 });
+        g.rect(wx + 48, 86, 52, 4).fill({ color: 0xaad4eb, alpha: 0.24 });
+      }
+      // Concrete river piers
+      for (let px = startX + 240; px < startX + lenPx; px += 960) {
+        g.rect(px - 34, 10, 68, 200).fill(0x6e6a63);
+        g.rect(px - 38, 10, 76, 14).fill(0x88837b);
+      }
+      // Riveted steel bridge truss girder spans above rail
+      for (let tx = startX; tx < startX + lenPx; tx += 480) {
+        const sw = Math.min(480, startX + lenPx - tx);
+        g.rect(tx, -290, sw, 14).fill(0x454e58);
+        g.rect(tx, -20, sw, 26).fill(0x3a424c);
+        g.moveTo(tx, -16).lineTo(tx + sw * 0.5, -282).lineTo(tx + sw, -16).stroke({ width: 8, color: 0x4b5560 });
+        g.moveTo(tx + sw * 0.25, -148).lineTo(tx + sw * 0.75, -148).stroke({ width: 5, color: 0x404952 });
+      }
+      this.bridgesContainer.addChild(g);
+    }
+
+    // 2. Parsik Tunnel (Central Fast line bypassing Mumbra!)
+    for (const tun of sim.section.tunnels ?? []) {
+      const startX = tun.startM * PX_PER_M;
+      const lenPx = (tun.endM - tun.startM) * PX_PER_M;
+
+      const backG = new Graphics();
+      backG.rect(startX, -420, lenPx, 460).fill(0x13151a);
+      // Warm amber tunnel interior wall lamps every 650px
+      for (let lx = startX + 300; lx < startX + lenPx - 200; lx += 650) {
+        backG.circle(lx, -180, 38).fill({ color: 0xffb85c, alpha: 0.16 });
+        backG.rect(lx - 12, -186, 24, 8).fill(0xffdca3);
+      }
+      this.tunnelsBackContainer.addChild(backG);
+
+      // Dark rock arched ceiling cap & concrete stone portals on foreground layer
+      const frontG = new Graphics();
+      frontG.rect(startX - 40, -580, lenPx + 80, 315).fill(0x1c1e22);
+      // Left portal arch masonry
+      frontG.rect(startX - 60, -520, 72, 540).fill(0x524c44);
+      // Right portal arch masonry
+      frontG.rect(startX + lenPx - 12, -520, 72, 540).fill(0x524c44);
+      this.tunnelsFrontContainer.addChild(frontG);
+    }
+
+    // 3. Diva Level Crossing (gates, bells, road apron & waiting vehicle silhouette!)
+    for (const cr of sim.section.crossings ?? []) {
+      const cx = cr.posM * PX_PER_M;
+      const cw = cr.widthM * PX_PER_M;
+      const g = new Graphics();
+      // Asphalt road crossing slab
+      g.rect(cx - cw * 0.5, -18, cw, 56).fill(0x2d3036);
+      // Red/white striped gate booms standing beside track
+      for (const sideX of [cx - cw * 0.5 - 30, cx + cw * 0.5 + 30]) {
+        g.rect(sideX - 5, -180, 10, 180).fill(0x3a3f48);
+        g.rect(sideX - 8, -188, 16, 12).fill(0xe63946);
+        g.rect(sideX - 75, -110, 150, 8).fill(0xf2f0eb);
+        for (let sx = sideX - 70; sx < sideX + 70; sx += 28) {
+          g.rect(sx, -110, 14, 8).fill(0xd62828);
+        }
+        // Iconic black-yellow auto-rickshaw waiting behind gate!
+        const ax = sideX < cx ? sideX - 110 : sideX + 70;
+        g.roundRect(ax, -56, 48, 38, 8).fill(0x1b1e22);
+        g.rect(ax + 4, -36, 40, 18).fill(0xf0b429);
+        g.circle(ax + 12, -16, 7).fill(0x14161a);
+        g.circle(ax + 38, -16, 7).fill(0x14161a);
+      }
+      this.crossingsContainer.addChild(g);
+    }
+  }
+
+  private buildOheInfrastructure(sim: GameSimulation): void {
+    const worldPx = sim.section.world_length_m * PX_PER_M;
     const spacingPx = OHE_MAST_SPACING_M * PX_PER_M;
     const contactY = OHE_CONTACT_WIRE_Y_M * PX_PER_M;
     const messengerY = OHE_MESSENGER_WIRE_Y_M * PX_PER_M;
@@ -583,7 +704,7 @@ export class WorldRenderer {
       fill: 0x14161a,
     });
 
-    for (const st of STAGE1_STATIONS) {
+    for (const st of sim.route.stations) {
       const bounds = getPlatformBounds(st);
       const startX = bounds.startM * PX_PER_M;
       const lenPx = bounds.lengthM * PX_PER_M;
@@ -594,45 +715,70 @@ export class WorldRenderer {
 
       const farSt = new Container();
 
-      // Platform tiled back wall / dado
+      // Platform tiled back wall / hero station architecture (Churchgate, CSMT, Dadar, Bandra, Thane!)
       const backWall = new Graphics();
-      if (st.hero_art === 'churchgate') {
-        // HERO TERMINUS ART: Grand sandstone heritage arched facade (original design!)
-        backWall.rect(startX - 180, platY - 360, lenPx + 240, 360).fill(0x9b7e66);
-        backWall.rect(startX - 180, platY - 360, lenPx + 240, 26).fill(0x6e5440);
-        // Classic repeating arched colonnade bays behind tracks
+      if (st.hero_art === 'churchgate' || st.hero_art === 'csmt') {
+        const isCsmt = st.hero_art === 'csmt';
+        backWall.rect(startX - 180, platY - 375, lenPx + 240, 375).fill(isCsmt ? 0x8b6c5c : 0x9b7e66);
+        backWall.rect(startX - 180, platY - 375, lenPx + 240, 26).fill(isCsmt ? 0x5c3e33 : 0x6e5440);
         for (let ax = startX - 100; ax < startX + lenPx; ax += 280) {
           backWall.roundRect(ax, platY - 265, 190, 265, 95).fill(0x4a3930);
           backWall.roundRect(ax + 12, platY - 252, 166, 252, 83).fill(0x2d2626);
-          // Warm interior station glow inside arches
           backWall.rect(ax + 24, platY - 170, 142, 170).fill({ color: 0xffdf9e, alpha: 0.14 });
         }
-        // Grand arched train-shed header fascia
         const banner = new Graphics();
-        banner.rect(centerX - 380, roofY - 82, 760, 62).fill(0x263242);
+        banner.rect(centerX - 380, roofY - 82, 760, 62).fill(isCsmt ? 0x47232c : 0x263242);
         banner.rect(centerX - 380, roofY - 82, 760, 6).fill(0xd9a845);
         banner.rect(centerX - 380, roofY - 24, 760, 6).fill(0xd9a845);
         farSt.addChild(backWall, banner);
 
-        const heroTitle = new Text({ text: 'CHURCHGATE', style: heroTitleStyle });
+        const heroTitle = new Text({ text: isCsmt ? 'C. S. M. T.' : 'CHURCHGATE', style: heroTitleStyle });
         heroTitle.anchor.set(0.5);
         heroTitle.x = centerX;
         heroTitle.y = roofY - 50;
         farSt.addChild(heroTitle);
 
-        // Terminus hydraulic buffer stop at down track start (x = 0..8m)
-        const buf = new Graphics();
-        buf.rect(180, -78, 120, 78).fill(0xb8292f);
-        buf.rect(168, -62, 144, 18).fill(0xe6b832);
-        buf.rect(300, -56, 46, 18).fill(0x2c3038);
-        buf.circle(348, -47, 16).fill(0x1f2228);
-        farSt.addChild(buf);
+        if (sim.config.direction === 'down' && st.is_terminus) {
+          const buf = new Graphics();
+          buf.rect(180, -78, 120, 78).fill(0xb8292f);
+          buf.rect(168, -62, 144, 18).fill(0xe6b832);
+          buf.rect(300, -56, 46, 18).fill(0x2c3038);
+          buf.circle(348, -47, 16).fill(0x1f2228);
+          farSt.addChild(buf);
+        }
+      } else if (st.platforms[0]?.side === 'both') {
+        // Large / interchange dual-platform hub wall with tall glass-and-tile bay aesthetic
+        const wallCol = st.hero_art === 'bandra' ? 0xc8a484 : st.hero_art === 'dadar' ? 0xd2cbc2 : 0xd9d4c8;
+        const dadoCol = st.hero_art === 'bandra' ? 0x7c3a2b : st.hero_art === 'thane' ? 0x2a5c72 : 0x6c3d4a;
+        backWall.rect(startX, platY - 148, lenPx, 148).fill(wallCol);
+        backWall.rect(startX, platY - 52, lenPx, 52).fill(dadoCol);
+        backWall.rect(startX, platY - 56, lenPx, 5).fill(0xd9aa44);
+        for (let wx = startX; wx < startX + lenPx; wx += 420) {
+          backWall.rect(wx, platY - 148, 16, 148).fill(0x8e887d);
+        }
+        farSt.addChild(backWall);
+
+        // Hanging glowing digital LED train indicator on large platforms!
+        for (const ix of [centerX - 1100, centerX + 1100]) {
+          const ind = new Graphics();
+          ind.rect(ix - 2, roofY + 24, 4, 34).fill(0x2a2e36);
+          ind.roundRect(ix - 82, roofY + 56, 164, 36, 4).fill(0x141820);
+          ind.roundRect(ix - 82, roofY + 56, 164, 36, 4).stroke({ width: 2, color: 0x454e5c });
+          farSt.addChild(ind);
+          const indTxt = new Text({
+            text: `${sim.service.destination_label}  ${sim.config.direction === 'down' ? 'PF 1' : 'PF 2'}`,
+            style: new TextStyle({ fontFamily: 'ui-monospace, monospace', fontSize: 13, fontWeight: '800', fill: 0xffb838 }),
+          });
+          indTxt.anchor.set(0.5);
+          indTxt.x = ix;
+          indTxt.y = roofY + 74;
+          farSt.addChild(indTxt);
+        }
       } else {
         // Authentic Mumbai suburban tiled station back wall
         backWall.rect(startX, platY - 118, lenPx, 118).fill(0xd9d4c8);
         backWall.rect(startX, platY - 46, lenPx, 46).fill(0x7c4349);
         backWall.rect(startX, platY - 50, lenPx, 5).fill(0xd6a640);
-        // Subtle vertical wall pillar ribs
         for (let wx = startX; wx < startX + lenPx; wx += 420) {
           backWall.rect(wx, platY - 118, 14, 118).fill(0x9f998d);
         }
@@ -761,7 +907,7 @@ export class WorldRenderer {
 
       this.farPlatformsContainer.addChild(farSt);
 
-      // NEAR PLATFORM (CUT AWAY strictly per spec §7.2: edge + yellow line + sloped end ramps)
+      // NEAR PLATFORM (CUT AWAY strictly per spec §7.2: edge + yellow line + low furniture + sloped end ramps)
       if (st.platforms[0]?.side === 'both') {
         const nearSt = new Graphics();
         nearSt.moveTo(startX - 180, 96).lineTo(startX, 34).lineTo(startX, 126).lineTo(startX - 180, 126).closePath().fill(0x4b4741);
@@ -771,13 +917,24 @@ export class WorldRenderer {
         for (let x = startX; x < startX + lenPx; x += 64) {
           nearSt.rect(x, 38, 32, 6).fill(0xd6d2c8);
         }
+        // Rich low near-side furniture (bollards, coach indicators, waste bins, low benches)
+        // staying strictly BELOW train window height so the EMU stays crystal clear!
+        for (let fx = startX + 360; fx < startX + lenPx - 360; fx += 920) {
+          nearSt.rect(fx, 44, 62, 16).fill(0x5a4636); // low wooden bench top
+          nearSt.rect(fx + 6, 60, 6, 10).fill(0x282d34);
+          nearSt.rect(fx + 50, 60, 6, 10).fill(0x282d34);
+          nearSt.roundRect(fx + 140, 32, 22, 28, 4).fill(0x2b6e58); // low green waste bin
+          nearSt.rect(fx + 144, 34, 14, 4).fill(0x1b4638);
+          nearSt.rect(fx + 320, 26, 10, 22).fill(0xe5b832); // safety bollard
+          nearSt.rect(fx + 320, 34, 10, 5).fill(0x1d2026);
+        }
         this.nearPlatformsContainer.addChild(nearSt);
       }
     }
   }
 
-  private buildOverbridges(): void {
-    for (const ob of STAGE1_SECTION.overbridges) {
+  private buildOverbridges(sim: GameSimulation): void {
+    for (const ob of sim.section.overbridges) {
       const bx = ob.pos_m * PX_PER_M;
       const bw = ob.width_m * PX_PER_M;
       const g = new Graphics();
@@ -877,50 +1034,49 @@ export class WorldRenderer {
       container.addChild(pantoGraphics);
     }
 
-    // 5. Cab headlight/tail lamp glow & LED destination board
+    // Bright glowing cab headlight beam positioned at the new brow headlight + lower marker height!
     let headlightGlow: Graphics | null = null;
     let destText: Text | null = null;
     if (coachDef.cab_end) {
       headlightGlow = new Graphics();
-      const endX = coachDef.cab_end === 'front' ? W / 2 - 4 : -W / 2 + 4;
+      const endX = coachDef.cab_end === 'front' ? W / 2 - 2 : -W / 2 + 2;
       const dir = coachDef.cab_end === 'front' ? 1 : -1;
-      // Bright twin headlight beam cone projecting cleanly ahead onto tracks
       headlightGlow
-        .moveTo(endX, -104)
-        .lineTo(endX + dir * 680, -195)
-        .lineTo(endX + dir * 680, 10)
-        .lineTo(endX, -70)
+        .moveTo(endX, -158)
+        .lineTo(endX + dir * 700, -210)
+        .lineTo(endX + dir * 700, 12)
+        .lineTo(endX, -138)
         .closePath()
-        .fill({ color: 0xfff2c2, alpha: 0.16 });
+        .fill({ color: 0xfff2c2, alpha: 0.14 });
       headlightGlow
-        .moveTo(endX, -98)
-        .lineTo(endX + dir * 320, -138)
-        .lineTo(endX + dir * 320, -24)
-        .lineTo(endX, -76)
+        .moveTo(endX, -154)
+        .lineTo(endX + dir * 340, -172)
+        .lineTo(endX + dir * 340, -24)
+        .lineTo(endX, -142)
         .closePath()
         .fill({ color: 0xfff6d6, alpha: 0.22 });
-      headlightGlow.circle(endX, -88, 16).fill({ color: 0xfff0b0, alpha: 0.45 });
-      headlightGlow.circle(endX, -88, 8).fill({ color: 0xffffff, alpha: 0.95 });
+      headlightGlow.circle(endX, -149, 14).fill({ color: 0xfff0b0, alpha: 0.48 });
+      headlightGlow.circle(endX, -149, 6).fill({ color: 0xffffff, alpha: 0.96 });
       container.addChild(headlightGlow);
 
-      // Dedicated dark LED housing box neatly placed inside cab nose (zero side-window overlap!)
+      // Dedicated dark LED housing box neatly placed on cab side above motorman door
       const ledBox = new Graphics();
-      ledBox.roundRect(endX - dir * 56 - 24, -162, 48, 18, 3).fill(0x11151b);
-      ledBox.roundRect(endX - dir * 56 - 24, -162, 48, 18, 3).stroke({ width: 1.5, color: 0x38404d });
+      ledBox.roundRect(endX - dir * 82 - 24, -172, 48, 17, 3).fill(0x11151b);
+      ledBox.roundRect(endX - dir * 82 - 24, -172, 48, 17, 3).stroke({ width: 1.4, color: 0x38404d });
       container.addChild(ledBox);
 
       destText = new Text({
         text: destLabel,
         style: new TextStyle({
           fontFamily: 'ui-monospace, monospace',
-          fontSize: 10.5,
+          fontSize: 10,
           fontWeight: '800',
           fill: 0xffbe3d,
         }),
       });
       destText.anchor.set(0.5);
-      destText.x = endX - dir * 56;
-      destText.y = -153;
+      destText.x = endX - dir * 82;
+      destText.y = -163.5;
       container.addChild(destText);
     }
 
@@ -1051,17 +1207,17 @@ export class WorldRenderer {
     draw(sv.lenses.red, aspect === 'red', 0xff3b3b);
   }
 
-  private buildForegroundFurniture(): void {
+  private buildForegroundFurniture(sim: GameSimulation): void {
     const labelStyle = new TextStyle({
       fontFamily: 'ui-monospace, monospace',
       fontSize: 16,
       fontWeight: '800',
       fill: 0x16181c,
     });
-    const worldPx = STAGE1_SECTION.world_length_m * PX_PER_M;
+    const worldPx = sim.section.world_length_m * PX_PER_M;
 
     // Speed boards along the line
-    for (const seg of STAGE1_SECTION.speed_limits) {
+    for (const seg of sim.section.speed_limits) {
       const x = seg.from_m * PX_PER_M + 120;
       const g = new Container();
       g.x = x;
@@ -1080,7 +1236,7 @@ export class WorldRenderer {
     }
 
     // Km posts every 500m
-    for (let m = 500; m < STAGE1_SECTION.world_length_m; m += 500) {
+    for (let m = 500; m < sim.section.world_length_m; m += 500) {
       const g = new Container();
       g.x = m * PX_PER_M;
       g.y = 42;
@@ -1233,8 +1389,13 @@ export class WorldRenderer {
       this.lastContactTriggered = null;
     }
 
-    // Impact flash overlay
+    // Impact flash & Parsik Tunnel ambient darkness overlay
     this.impactFlashOverlay.clear();
+    if (sim.inTunnel) {
+      this.impactFlashOverlay
+        .rect(0, 0, this.width, this.height)
+        .fill({ color: 0x06080c, alpha: 0.48 });
+    }
     if (sim.impactFlash > 0.01) {
       this.impactFlashOverlay
         .rect(0, 0, this.width, this.height)

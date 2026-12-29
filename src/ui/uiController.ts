@@ -1,7 +1,10 @@
 import type { GameSimulation } from '../core/simulation';
 import type {
+  BranchId,
   Direction,
   HudToast,
+  LineId,
+  ServiceType,
   SessionConfig,
   SignalAspect,
   TimeOfDay,
@@ -110,6 +113,12 @@ export class UiController {
     this.clearRefs();
     const cfg = this.draftConfig;
 
+    const lineBtn = (val: LineId, label: string) =>
+      `<button class="chip ${cfg.line === val ? 'active' : ''}" data-line="${val}">${label}</button>`;
+    const branchBtn = (val: BranchId, label: string) =>
+      `<button class="chip ${cfg.branch === val ? 'active' : ''}" data-branch="${val}">${label}</button>`;
+    const svcBtn = (val: ServiceType, label: string) =>
+      `<button class="chip ${cfg.serviceType === val ? 'active' : ''}" data-svc="${val}">${label}</button>`;
     const dirBtn = (val: Direction, label: string) =>
       `<button class="chip ${cfg.direction === val ? 'active' : ''}" data-dir="${val}">${label}</button>`;
     const timeBtn = (val: TimeOfDay, label: string) =>
@@ -117,27 +126,56 @@ export class UiController {
     const weatherBtn = (val: WeatherMode, label: string) =>
       `<button class="chip ${cfg.weather === val ? 'active' : ''}" data-weather="${val}">${label}</button>`;
 
+    const routeSummary = cfg.line === 'WR'
+      ? `Western Line • Churchgate ↔ Dahanu Road (37 stations • ${cfg.serviceType === 'fast' ? 'Fast' : 'Slow'})`
+      : `Central Line • CSMT ↔ ${cfg.branch === 'kasara' ? 'Kasara (37 stn)' : 'Khopoli (40 stn)'} • ${cfg.serviceType === 'fast' ? 'Fast (Parsik Tunnel)' : 'Slow'}`;
+
     this.root.innerHTML = `
       <div class="menu-overlay pointer-auto">
         <div class="menu-card">
-          <div class="menu-badge">Stage 1: Drive • v0.5</div>
+          <div class="menu-badge">Stage 2: City • Full Network (88 Stations)</div>
           <h1 class="menu-title">Mumbai Local</h1>
-          <p class="menu-subtitle">Western Line • Churchgate ↔ Mumbai Central (12-Car Non-AC EMU)</p>
+          <p class="menu-subtitle">${routeSummary}</p>
 
           <div class="menu-grid">
             <div class="menu-section">
+              <div class="menu-label">Line</div>
+              <div class="chip-row">
+                ${lineBtn('WR', 'Western (37)')}
+                ${lineBtn('CR', 'Central (Trunk + Branches)')}
+              </div>
+            </div>
+
+            <div class="menu-section">
+              <div class="menu-label">Service Pattern</div>
+              <div class="chip-row">
+                ${svcBtn('slow', 'Slow (All Stops)')}
+                ${svcBtn('fast', 'Fast ([F] Halts)')}
+              </div>
+            </div>
+
+            ${cfg.line === 'CR' ? `
+            <div class="menu-section">
+              <div class="menu-label">Central Branch</div>
+              <div class="chip-row">
+                ${branchBtn('kasara', 'Kasara')}
+                ${branchBtn('khopoli', 'Khopoli (via Karjat)')}
+              </div>
+            </div>` : ''}
+
+            <div class="menu-section">
               <div class="menu-label">Direction</div>
               <div class="chip-row">
-                ${dirBtn('down', 'Down (CCG → MMCT)')}
-                ${dirBtn('up', 'Up (MMCT → CCG)')}
+                ${dirBtn('down', 'Down (Away from Mumbai)')}
+                ${dirBtn('up', 'Up (Towards Mumbai)')}
               </div>
             </div>
 
             <div class="menu-section">
               <div class="menu-label">Weather & Rail Adhesion</div>
               <div class="chip-row">
-                ${weatherBtn('clear', 'Clear (Dry)')}
-                ${weatherBtn('monsoon', 'Monsoon (Wet)')}
+                ${weatherBtn('clear', 'Clear')}
+                ${weatherBtn('monsoon', 'Monsoon')}
                 ${weatherBtn('fog', 'Fog')}
               </div>
             </div>
@@ -145,18 +183,18 @@ export class UiController {
             <div class="menu-section">
               <div class="menu-label">Time of Day</div>
               <div class="chip-row">
-                ${timeBtn('morning_peak', 'Morning Peak')}
+                ${timeBtn('morning_peak', 'Morning')}
                 ${timeBtn('afternoon', 'Afternoon')}
-                ${timeBtn('evening_peak', 'Evening Peak')}
-                ${timeBtn('late_night', 'Late Night')}
+                ${timeBtn('evening_peak', 'Evening')}
+                ${timeBtn('late_night', 'Night')}
               </div>
             </div>
 
             <div class="menu-section">
-              <div class="menu-label">Signalling Traffic</div>
+              <div class="menu-label">Traffic</div>
               <div class="chip-row">
-                <button class="chip ${cfg.aiTrainEnabled ? 'active' : ''}" data-ai="1">AI Local Ahead (4-Aspect)</button>
-                <button class="chip ${!cfg.aiTrainEnabled ? 'active' : ''}" data-ai="0">Clear Line (All Green)</button>
+                <button class="chip ${cfg.aiTrainEnabled ? 'active' : ''}" data-ai="1">AI Ahead</button>
+                <button class="chip ${!cfg.aiTrainEnabled ? 'active' : ''}" data-ai="0">Clear Line</button>
               </div>
             </div>
           </div>
@@ -180,6 +218,24 @@ export class UiController {
       </div>
     `;
 
+    this.root.querySelectorAll('[data-line]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        this.draftConfig.line = (btn as HTMLElement).dataset.line as LineId;
+        this.renderMenu();
+      })
+    );
+    this.root.querySelectorAll('[data-branch]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        this.draftConfig.branch = (btn as HTMLElement).dataset.branch as BranchId;
+        this.renderMenu();
+      })
+    );
+    this.root.querySelectorAll('[data-svc]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        this.draftConfig.serviceType = (btn as HTMLElement).dataset.svc as ServiceType;
+        this.renderMenu();
+      })
+    );
     this.root.querySelectorAll('[data-dir]').forEach((btn) =>
       btn.addEventListener('click', () => {
         this.draftConfig.direction = (btn as HTMLElement).dataset.dir as Direction;

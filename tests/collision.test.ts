@@ -52,6 +52,9 @@ describe('Rear-end train collision physics', () => {
 
   it('shoves AI train forward and triggers inquiry report after SPAD collision', () => {
     const sim = new GameSimulation({
+      line: 'WR',
+      branch: 'kasara',
+      serviceType: 'slow',
       direction: 'down',
       weather: 'clear',
       timeOfDay: 'morning_peak',

@@ -1,3 +1,6 @@
+export type LineId = 'WR' | 'CR';
+export type BranchId = 'kasara' | 'khopoli';
+export type ServiceType = 'slow' | 'fast';
 export type Direction = 'down' | 'up';
 export type WeatherMode = 'clear' | 'monsoon' | 'fog';
 export type TimeOfDay = 'morning_peak' | 'afternoon' | 'evening_peak' | 'late_night';
@@ -93,6 +96,24 @@ export interface SignalDefinition {
   verify?: boolean;
 }
 
+export interface RouteBridge {
+  name: string;
+  startM: number;
+  endM: number;
+}
+
+export interface RouteTunnel {
+  name: string;
+  startM: number;
+  endM: number;
+}
+
+export interface RouteCrossing {
+  name: string;
+  posM: number;
+  widthM: number;
+}
+
 export interface SectionData {
   line_id: string;
   section_id: string;
@@ -105,6 +126,9 @@ export interface SectionData {
   curves: CurveSegment[];
   scenery_zones: SceneryZoneSegment[];
   overbridges: OverbridgeData[];
+  bridges?: RouteBridge[];
+  tunnels?: RouteTunnel[];
+  crossings?: RouteCrossing[];
   signals: SignalDefinition[];
   signals_up: SignalDefinition[];
 }
@@ -172,6 +196,9 @@ export interface ServiceDefinition {
 }
 
 export interface SessionConfig {
+  line: LineId;
+  branch: BranchId;
+  serviceType: ServiceType;
   direction: Direction;
   weather: WeatherMode;
   timeOfDay: TimeOfDay;

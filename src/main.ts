@@ -7,6 +7,9 @@ import { WorldRenderer } from './render/worldRenderer';
 import { UiController } from './ui/uiController';
 
 const DEFAULT_CONFIG: SessionConfig = {
+  line: 'WR',
+  branch: 'kasara',
+  serviceType: 'slow',
   direction: 'down',
   weather: 'clear',
   timeOfDay: 'morning_peak',
@@ -33,7 +36,7 @@ async function bootstrap(): Promise<void> {
       sim.startRun(cfg);
       renderer.rebuildForSession(sim);
       ui.syncConfig(sim.config);
-      ui.addToast('Depart Churchgate — release brake & apply power [W]', 'info', 4.5);
+      ui.addToast(`Depart ${sim.route.service.stops[0].station_id.split('_')[1]} — release brake & apply power [W]`, 'info', 4.5);
     },
     onRestart: () => {
       audio.unlock();

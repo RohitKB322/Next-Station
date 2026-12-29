@@ -1,0 +1,17 @@
+{
+  "line_id": "CR",
+  "branch_id": "kasara",
+  "stations": [
+    { "id": "CR_SHAD", "code": "SHAD", "display_name": { "en": "Shahad", "hi": "शहाड", "mr": "शहाड" }, "km": null, "fast_halt": true, "platform_side": "far", "hero_art": null, "is_terminus": false, "scenery_zone": "farms", "base_crowd": 64, "verify": true },
+    { "id": "CR_ABY", "code": "ABY", "display_name": { "en": "Ambivli", "hi": "अंबिवली", "mr": "आंबिवली" }, "km": null, "fast_halt": true, "platform_side": "far", "hero_art": null, "is_terminus": false, "scenery_zone": "farms", "base_crowd": 60, "verify": true },
+    { "id": "CR_TLA", "code": "TLA", "display_name": { "en": "Titwala", "hi": "टिटवाला", "mr": "टिटवाळा" }, "km": null, "fast_halt": true, "platform_side": "both", "hero_art": null, "is_terminus": false, "scenery_zone": "farms", "base_crowd": 78, "verify": true },
+    { "id": "CR_KDV", "code": "KDV", "display_name": { "en": "Khadavli", "hi": "खडवली", "mr": "खडवली" }, "km": null, "fast_halt": true, "platform_side": "far", "hero_art": null, "is_terminus": false, "scenery_zone": "farms", "base_crowd": 54, "verify": true },
+    { "id": "CR_VSD", "code": "VSD", "display_name": { "en": "Vasind", "hi": "वासिंद", "mr": "वासिंद" }, "km": null, "fast_halt": true, "platform_side": "far", "hero_art": null, "is_terminus": false, "scenery_zone": "hills", "base_crowd": 58, "verify": true },
+    { "id": "CR_ASO", "code": "ASO", "display_name": { "en": "Asangaon", "hi": "आसनगांव", "mr": "आसनगाव" }, "km": null, "fast_halt": true, "platform_side": "both", "hero_art": null, "is_terminus": false, "scenery_zone": "hills", "base_crowd": 70, "verify": true },
+    { "id": "CR_ATG", "code": "ATG", "display_name": { "en": "Atgaon", "hi": "आटगांव", "mr": "आटगाव" }, "km": null, "fast_halt": true, "platform_side": "far", "hero_art": null, "is_terminus": false, "scenery_zone": "hills", "base_crowd": 48, "verify": true },
+    { "id": "CR_THS", "code": "THS", "display_name": { "en": "Thansit", "hi": "थानसिट", "mr": "थानसिट" }, "km": null, "fast_halt": true, "platform_side": "far", "hero_art": null, "is_terminus": false, "scenery_zone": "hills", "base_crowd": 44, "verify": true },
+    { "id": "CR_KE", "code": "KE", "display_name": { "en": "Khardi", "hi": "खर्डी", "mr": "खर्डी" }, "km": null, "fast_halt": true, "platform_side": "far", "hero_art": null, "is_terminus": false, "scenery_zone": "hills", "base_crowd": 46, "verify": true },
+    { "id": "CR_OMB", "code": "OMB", "display_name": { "en": "Umbermali", "hi": "उंबरमाळी", "mr": "उंबरमाळी" }, "km": null, "fast_halt": true, "platform_side": "far", "hero_art": null, "is_terminus": false, "scenery_zone": "hills", "base_crowd": 42, "verify": true },
+    { "id": "CR_KSRA", "code": "KSRA", "display_name": { "en": "Kasara", "hi": "कसारा", "mr": "कसारा" }, "km": null, "fast_halt": true, "platform_side": "both", "hero_art": null, "is_terminus": true, "scenery_zone": "hills", "base_crowd": 72, "verify": true }
+  ]
+}

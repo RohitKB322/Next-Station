@@ -15,6 +15,7 @@ import type {
   SignalAspect,
   SignalDefinition,
   SignalState,
+  StationData,
   WeatherMode,
 } from '../core/types';
 import { estimateStoppingDistanceM } from '../physics/trainPhysics';
@@ -78,7 +79,8 @@ export function stepAiTrain(
   config: AiTrainConfig,
   direction: Direction,
   rake: RakeData,
-  section: SectionData
+  section: SectionData,
+  stationMap?: Map<string, StationData>
 ): void {
   if (!ai.active) return;
 
@@ -117,7 +119,7 @@ export function stepAiTrain(
   let targetSpeedMps = cruiseMps;
   const nextStop = config.stops[ai.nextStopIdx];
   if (nextStop) {
-    const station = STATION_MAP.get(nextStop.station_id);
+    const station = stationMap?.get(nextStop.station_id) ?? STATION_MAP.get(nextStop.station_id);
     if (station) {
       const stopMark = getStopMarkPosM(station, rake, direction);
       const distToStop = (stopMark - ai.frontPosM) * dirSign;
